@@ -1,6 +1,6 @@
 # Scuffed World world build versions - written by the Unity editor after each upload.
 # The world's version checker reads pc= and quest=. They match when both builds are out.
 pc=13
-quest=12
+quest=13
 pc_uploaded=2026-11-29 01:58 UTC
-quest_uploaded=2026-11-26 15:56 UTC
+quest_uploaded=2026-11-29 02:14 UTC
