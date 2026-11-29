@@ -20,6 +20,7 @@
   // Which game this page is (<html data-game=...>): picks the achievements shown on profiles and the leaderboard.
   var GAMES = { tetris: 'Tetris', pong: 'Pong', battleships: 'Battleships', chess: 'Chess' };
   var PAGE = document.documentElement.getAttribute('data-game');
+  var STAFF_WEB = document.documentElement.hasAttribute('data-scuffed-web');
   // /chat uses data-game="chat": same profile, friends, bell and invites, but no achievements or leaderboard.
   var GAME = GAMES[PAGE] ? PAGE : PAGE === 'chat' ? 'chat' : 'tetris';
   var GAME_NAME = GAMES[GAME] || 'Chat';
@@ -1285,6 +1286,94 @@
      ================================================================= */
 
   var dock = null;
+  var staffNotes = [], staffSeen = 0, staffIdentity = '', staffReadKey = '', staffBusy = false, staffRerun = false;
+
+  function staffAccess() {
+    var player = B && B.uid(), master = '';
+    try { master = sessionStorage.getItem('balcade-mod-token') || ''; } catch (e) { /* optional storage */ }
+    return { identity: master || player || '', token: master || null,
+      readKey: master ? 'scd-web-read-master' : player ? 'scd-web-read:' + player : '' };
+  }
+
+  function staffReadId(key) {
+    try {
+      var storage = key === 'scd-web-read-master' ? sessionStorage : localStorage;
+      return Math.max(0, Number(storage.getItem(key)) || 0);
+    } catch (e) { return 0; }
+  }
+
+  function markStaffRead() {
+    var newest = staffNotes.length ? Number(staffNotes[0].id) : 0;
+    if (!staffReadKey || newest <= staffSeen) return;
+    staffSeen = newest;
+    try {
+      var storage = staffReadKey === 'scd-web-read-master' ? sessionStorage : localStorage;
+      storage.setItem(staffReadKey, String(staffSeen));
+    } catch (e) { /* optional read state */ }
+    paintNotificationCount();
+  }
+
+  function refreshStaffNotes(recheck) {
+    if (!STAFF_WEB || document.hidden) return;
+    var access = staffAccess();
+    if (staffIdentity !== access.identity) {
+      staffIdentity = access.identity;
+      staffReadKey = access.readKey;
+      staffSeen = staffReadId(staffReadKey);
+      staffNotes = [];
+      paintNotificationCount();
+      if (Bell.isOpen()) Bell.render();
+    }
+    var client = B && B.client && B.client();
+    if (!client || !access.identity) return;
+    if (staffBusy) { staffRerun = staffRerun || !!recheck; return; }
+    staffBusy = true;
+    client.rpc('push_history', { token: access.token, before: 0, max_rows: 120 }).then(function (result) {
+      // A request started before a sign-out or token change cannot paint for the next session.
+      if (staffAccess().identity !== access.identity) { staffRerun = true; return; }
+      var previous = staffNotes;
+      var data = result && !result.error && result.data;
+      var received = data && Number(data.level) >= 2 && Array.isArray(data.items) ? data.items : [];
+      staffNotes = received.filter(function (n) {
+        return n.kind === 'announce' && n.meta && n.meta.app === true && Number(n.id) > 0;
+      });
+      staffSeen = Math.max(staffSeen, staffReadId(staffReadKey));
+      var priorNewest = previous.length ? Number(previous[0].id) : 0;
+      var latest = staffNotes.length ? Number(staffNotes[0].id) : 0;
+      if (Bell.isOpen()) {
+        if (priorNewest !== latest || previous.length !== staffNotes.length) Bell.render();
+        markStaffRead();
+      } else if (latest > Math.max(priorNewest, staffSeen)) {
+        ringBell();
+      }
+      paintNotificationCount();
+    }).catch(function () {
+      staffNotes = [];
+      paintNotificationCount();
+      if (Bell.isOpen()) Bell.render();
+    }).finally(function () {
+      staffBusy = false;
+      if (staffRerun) { staffRerun = false; refreshStaffNotes(); }
+    });
+  }
+
+  function staffNoticeList() {
+    var section = el('section', 'scd-web-notices');
+    var head = el('h4', null, 'Staff announcements');
+    section.setAttribute('aria-label', head.textContent);
+    section.appendChild(head);
+    staffNotes.slice(0, 12).forEach(function (note) {
+      var row = el('article', 'scd-web-note' + (Number(note.id) > staffSeen ? ' unread' : ''));
+      row.appendChild(el('strong', null, String(note.title || 'Staff announcement').replace(/^📣\s*/u, '')));
+      row.appendChild(el('p', null, note.body || ''));
+      var date = el('time', null, ago(note.created_at));
+      date.dateTime = note.created_at;
+      row.appendChild(date);
+      section.appendChild(row);
+    });
+    return section;
+  }
+
   function buildDock() {
     dock = el('div', 'soc-dock');
     dock.innerHTML =
@@ -1295,7 +1384,9 @@
       '<button class="soc-dock-btn soc-bell" type="button" data-act="bell" aria-label="Notifications" title="Notifications">' +
       '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></g></svg>' +
       '<span class="soc-count hidden" data-count="bell"></span></button>';
-    document.body.appendChild(dock);
+    var nav = STAFF_WEB && document.querySelector('#siteNav .navigation-container');
+    if (nav) nav.insertBefore(dock, nav.querySelector('#navToggle'));
+    else document.body.appendChild(dock);
     dock.querySelector('.soc-dock-me').addEventListener('click', function () { ProfileView.open(); });
     dock.querySelector('[data-act="friends"]').addEventListener('click', function () { Friends.open(); });
     dock.querySelector('[data-act="bell"]').addEventListener('click', function (e) { e.stopPropagation(); Bell.toggle(); });
@@ -1310,10 +1401,15 @@
       var lv = el('span', 'soc-dock-lv', levelOf(S.me.xp));
       me.appendChild(lv);
     } else me.appendChild(el('span', 'soc-dock-dot', S.failed ? '!' : '…'));
-    var unread = S.notes.filter(function (n) { return !n.read; }).length;
+    paintNotificationCount();
     var reqs = S.friends.filter(function (f) { return f.status === 'incoming'; }).length;
-    setCount('bell', unread);
     setCount('friends', reqs);
+  }
+  function paintNotificationCount() {
+    if (!dock) return;
+    var unread = S.notes.filter(function (n) { return !n.read; }).length;
+    var staffUnread = staffNotes.filter(function (n) { return Number(n.id) > staffSeen; }).length;
+    setCount('bell', unread + staffUnread);
   }
   function setCount(which, n) {
     var c = dock.querySelector('[data-count="' + which + '"]');
@@ -1343,7 +1439,9 @@
         document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isOpen()) close(); });
       }
       pop.classList.remove('hidden');
+      if (STAFF_WEB) dock.querySelector('.soc-bell').setAttribute('aria-expanded', 'true');
       render();
+      if (STAFF_WEB) { markStaffRead(); refreshStaffNotes(); }
       if (!S.ready) return;
       // Fetch the latest first; everything shown stays highlighted as new until the bell closes.
       refreshNotes().then(function () {
@@ -1351,7 +1449,11 @@
         return B.markRead().then(function () { S.notes.forEach(function (n) { n.seen = !n.read; n.read = true; }); paintDock(); });
       });
     }
-    function close() { if (pop) pop.classList.add('hidden'); if (S.ready) render(); }
+    function close() {
+      if (pop) pop.classList.add('hidden');
+      if (STAFF_WEB) dock.querySelector('.soc-bell').setAttribute('aria-expanded', 'false');
+      if (S.ready) render();
+    }
     function render() {
       if (!pop) return;
       pop.textContent = '';
@@ -1359,7 +1461,12 @@
       head.appendChild(el('strong', null, 'Notifications'));
       if (S.ready) head.appendChild(btn('Friends', null, function () { close(); Friends.open(); }));
       pop.appendChild(head);
-      if (!S.ready) { pop.appendChild(el('p', 'soc-empty', S.failed ? 'Couldn\'t reach the profile server.' : 'Signing you in…')); return; }
+      if (STAFF_WEB && staffNotes.length) pop.appendChild(staffNoticeList());
+      if (!S.ready) {
+        if (!staffNotes.length) pop.appendChild(el('p', 'soc-empty', S.failed ? 'Couldn\'t reach the profile server.' : 'Signing you in…'));
+        return;
+      }
+      if (staffNotes.length && !S.notes.length) return;
       if (!S.notes.length) { pop.appendChild(el('p', 'soc-empty', 'Nothing yet. Friend requests and game invites show up here.')); return; }
       var list = el('ul', 'soc-pop-list');
       S.notes.forEach(function (n) {
@@ -2500,6 +2607,22 @@
     if (ACH.onUnlock) ACH.onUnlock(function () { syncAchievements(); });
     if (GAMES[GAME]) document.querySelector('.soc-dock').dataset.page = GAME;
     start();
+    if (STAFF_WEB) {
+      dock.querySelector('.soc-bell').setAttribute('aria-expanded', 'false');
+      onReady(refreshStaffNotes);
+      setInterval(refreshStaffNotes, 15000);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshStaffNotes(); });
+      window.addEventListener('focus', function () { refreshStaffNotes(); });
+      window.addEventListener('scuffed:staff-session', function () { refreshStaffNotes(true); });
+      window.addEventListener('scuffed:announcements-sent', function () { refreshStaffNotes(true); });
+      window.addEventListener('storage', function (e) {
+        if (e.key === staffReadKey && staffReadKey) {
+          staffSeen = Math.max(staffSeen, staffReadId(staffReadKey));
+          paintNotificationCount();
+          if (Bell.isOpen()) Bell.render();
+        }
+      });
+    }
     if (GAME === 'chat') window.addEventListener('chat:profile-created', function () { if (!S.ready) start(); });
   }
 

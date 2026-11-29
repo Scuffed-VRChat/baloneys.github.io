@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="no-js" data-game="chat">
+<html lang="en" class="no-js" data-game="chat" data-scuffed-web>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -41,11 +41,12 @@
     <script src="/battleships-achievements.js?v=20261010-25" defer></script>
     <script src="/chess-achievements.js?v=20261010-25" defer></script>
     <script src="/games-config.js?v=20261010-25" defer></script>
-    <script src="/games-social.js?v=20261011-8" defer></script>
+    <script src="/games-social.js?v=20261129-web" defer></script>
     <script src="/scuffed_dev/deploy.js?v=20261128-6" defer></script>
-    <script src="/scuffed_perms/perms.js?v=20261128-1" defer></script>
+    <script src="/scuffed_perms/perms.js?v=20261129-web" defer></script>
     <link rel="stylesheet" href="/scuffed_dev/deploy.css?v=20261128-2" />
-    <link rel="stylesheet" href="/scuffed_dev/theme.css?v=20261128-1" />
+    <link rel="stylesheet" href="/scuffed_dev/theme.css?v=20261129-web" />
+    <link rel="stylesheet" href="/announcements/announcements.css?v=20261129-web" />
   </head>
   <body>
     <!-- shared icons -->
@@ -101,7 +102,7 @@
       </div>
     </div>
 
-    <main id="main" class="perms" data-min-level="2" data-job="edit announcements">
+    <main id="main" class="perms announcements-page" data-min-level="2" data-job="edit announcements">
       <section class="perms-panel perms-setup hidden" id="setup" aria-labelledby="setupTitle">
         <span class="section-eyebrow">Announcements</span>
         <h1 class="section-title" id="setupTitle">Set up your account</h1>
@@ -114,12 +115,8 @@
       </section>
 
       <section class="perms-hero" id="hero">
-        <span class="section-eyebrow">Scuffed · Straya · staff only</span>
         <h1 class="section-title">Announcements</h1>
-        <p class="section-content">
-          What the spawn board says in each world, and notifications that pop up for everyone in the lobby.
-          Moderators and up can edit them; the worlds pick changes up within about 15 minutes.
-        </p>
+        <p class="section-content">Update a world’s spawn board and lobby pop-ups, or send a staff announcement to scuffed_dev.</p>
       </section>
 
       <section class="perms-panel" id="gate" aria-live="polite">
@@ -153,24 +150,75 @@
         <p class="perms-note">The same master login as the <a href="/moderation.html">moderation panel</a>. It lasts until this tab closes.</p>
       </section>
 
-      <section class="perms-panel hidden" id="announcePanel" aria-labelledby="announceTitle">
-        <div class="perms-row" role="group" aria-label="Which world">
-          <button class="btn btn-sm btn-primary" type="button" data-world="scuffed" aria-pressed="true">Scuffed</button>
-          <button class="btn btn-sm btn-outline" type="button" data-world="straya" aria-pressed="false">Straya</button>
+      <section class="perms-panel hidden" id="announcePanel" aria-label="Announcement editor">
+        <div class="ann-destinations" role="group" aria-label="Announcement destination">
+          <button class="ann-destination" type="button" data-world="scuffed" aria-pressed="true" aria-controls="annWorld">Scuffed</button>
+          <button class="ann-destination" type="button" data-world="straya" aria-pressed="false" aria-controls="annWorld">Straya</button>
+          <button class="ann-destination" type="button" data-world="app" aria-pressed="false" aria-controls="annApp">App only</button>
         </div>
-        <h2 id="announceTitle"><span id="announceWorldName">Scuffed</span> spawn board</h2>
-        <p class="perms-note">Shown on the board at spawn, exactly as written. The board reloads it every 5 minutes.</p>
-        <textarea class="perms-input perms-announce" id="announceText" rows="10" aria-label="Spawn board text" placeholder="Nothing on the board yet. Type the announcements here."></textarea>
 
-        <h2>Lobby notifications</h2>
-        <p class="perms-note">One per line. Each new line pops up as a notification for everyone already in the world when it goes live (within about 15 minutes of saving). People who load in later don't get it, and old lines never pop up again, so you can leave them or delete them.</p>
-        <textarea class="perms-input perms-announce perms-notes" id="announceNotes" rows="4" aria-label="Lobby notifications, one per line" placeholder="e.g. Karaoke night starts in 10 minutes!"></textarea>
-
-        <div class="perms-row">
-          <button class="btn btn-sm btn-primary" id="announceSave" type="button">Save Scuffed</button>
-          <button class="btn btn-sm btn-outline" id="announceReload" type="button">Reload</button>
+        <div class="ann-pane" id="annWorld">
+          <div class="ann-world-head">
+            <h2 id="announceTitle"><span id="announceWorldName">Scuffed</span> world announcements</h2>
+            <p class="perms-note">World changes can take up to about 15 minutes to appear.</p>
+          </div>
+          <div class="ann-grid">
+            <div class="ann-field">
+              <label for="announceText">Spawn board</label>
+              <p class="perms-note" id="annBoardHelp">Players see this exactly as written at spawn.</p>
+              <textarea class="perms-input perms-announce" id="announceText" rows="10" aria-describedby="annBoardHelp" placeholder="Write the spawn board text here."></textarea>
+            </div>
+            <div class="ann-field">
+              <label for="announceNotes">Lobby pop-ups</label>
+              <p class="perms-note" id="annLobbyHelp">One per line. New messages pop up once for players already in the lobby when the update arrives.</p>
+              <textarea class="perms-input perms-announce" id="announceNotes" rows="2" aria-describedby="annLobbyHelp" placeholder="Karaoke starts in 10 minutes!"></textarea>
+            </div>
+          </div>
+          <div class="ann-actions">
+            <button class="btn btn-sm btn-primary" id="announceSave" type="button" disabled>Save Scuffed</button>
+            <button class="btn btn-sm btn-outline" id="announceReload" type="button">Reload</button>
+            <p class="perms-status" id="announceStatus" role="status"></p>
+          </div>
         </div>
-        <p class="perms-status" id="announceStatus" role="status"></p>
+
+        <div class="ann-pane hidden" id="annApp">
+          <div class="ann-world-head">
+            <h2>App-only announcement</h2>
+            <p class="perms-note">Send to the app’s Inbox and the staff bell on the website.</p>
+          </div>
+          <div class="ann-grid ann-grid-app">
+            <form id="annAppForm" class="ann-field">
+              <label for="annAppTitle">Title <span class="ann-optional">Optional</span></label>
+              <input id="annAppTitle" class="perms-input" maxlength="120" placeholder="scuffed_dev announcement" />
+              <label for="annAppText">Message</label>
+              <textarea id="annAppText" class="perms-input perms-announce" rows="5" maxlength="8000" placeholder="Write your staff announcement." required></textarea>
+              <div class="ann-actions">
+                <button type="submit" class="btn btn-sm btn-primary" id="annAppReview">Review &amp; send</button>
+                <p class="perms-status" id="annAppStatus" role="status"></p>
+              </div>
+            </form>
+            <section class="ann-preview" aria-label="Notification preview">
+              <h3>Notification preview</h3>
+              <div class="scd-web-note">
+                <strong id="annPreviewTitle">scuffed_dev announcement</strong>
+                <p id="annPreviewText">Your message will appear here.</p>
+                <time id="annPreviewBy"></time>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <dialog class="ann-confirm" id="annAppConfirm" aria-labelledby="annAppConfirmTitle">
+          <form method="dialog">
+            <h2 id="annAppConfirmTitle">Send this announcement?</h2>
+            <p class="perms-note">Moderators and up will see it in their Inbox and the staff bell. Phones with announcement alerts enabled will get a push.</p>
+            <div class="ann-confirm-preview scd-web-note"><strong id="annConfirmTitle"></strong><p id="annConfirmText"></p></div>
+            <div class="ann-actions">
+              <button type="submit" value="cancel" class="btn btn-sm btn-outline" autofocus>Cancel</button>
+              <button type="submit" value="send" class="btn btn-sm btn-primary">Send announcement</button>
+            </div>
+          </form>
+        </dialog>
       </section>
     </main>
 
@@ -223,6 +271,6 @@
       </div>
     </footer>
 
-    <script src="/site.js" defer></script>
+    <script src="/site.js?v=20261129-web" defer></script>
   </body>
 </html>

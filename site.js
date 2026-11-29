@@ -33,7 +33,7 @@
     navClose.addEventListener("click", closeMenu)
     overlay.querySelectorAll("a").forEach(function (a) { a.addEventListener("click", closeMenu) })
     window.addEventListener("resize", function () {
-      if (window.innerWidth > 767 && overlay.classList.contains("is-open")) closeMenu()
+      if (getComputedStyle(navToggle).display === "none" && overlay.classList.contains("is-open")) closeMenu()
     })
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && overlay.classList.contains("is-open")) { closeMenu(); navToggle.focus() }

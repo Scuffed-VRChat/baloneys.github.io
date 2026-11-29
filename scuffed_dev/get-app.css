@@ -1,17 +1,29 @@
 /* scuffed_dev/get-app.css: the "Get the app" card on the scuffed_dev hub (get-app.js). Panels, buttons and notes
    come from /scuffed_perms/perms.css and /scuffed_dev/theme.css. */
 
-.get-app {
+.get-app { display: block; padding: 0; overflow: hidden; background: linear-gradient(140deg, #28131f, #170e14 65%); }
+.ga-summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 14px 17px;
   display: flex;
-  flex-direction: column;
-  gap: var(--spacing-lg);
-  background:
-    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--color-primary) 16%, transparent), transparent 60%),
-    var(--color-surface);
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
 }
-.ga-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--spacing-md); }
-.ga-head h2 { margin: 0; }
-.ga-head .perms-note { margin: 4px 0 0; }
+.ga-summary::-webkit-details-marker { display: none; }
+.ga-summary strong { display: block; font: 750 .91rem var(--font-family-heading); }
+.ga-summary small { display: block; color: var(--db-ink); margin-top: 2px; font-size: .73rem; }
+.ga-summary:focus-visible { outline: 2px solid #ff879c; outline-offset: -3px; }
+.ga-summary-action {
+  flex: none; padding: 5px 10px; color: #fff0f5;
+  border: 1px solid var(--scd-edge); background: var(--scd-fill);
+  border-radius: 999px; font-size: .72rem;
+}
+.ga-summary-action::after { content: "Show setup"; }
+.get-app[open] .ga-summary-action::after { content: "Minimize"; }
+.ga-body { display: grid; gap: 16px; padding: 14px 17px 20px; border-top: 1px solid var(--perms-line); }
+.ga-head { display: flex; justify-content: flex-start; }
 
 /* Android / iOS switch */
 .ga-seg { display: inline-flex; padding: 4px; gap: 4px; border: 1px solid var(--perms-line); border-radius: var(--border-radius-full); background: rgba(0, 0, 0, 0.35); }

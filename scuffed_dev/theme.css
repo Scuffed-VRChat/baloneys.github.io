@@ -8,14 +8,14 @@
   --color-secondary: #8a0f22;
   --color-outline: rgba(255, 31, 61, 0.2);
   --scd-glow: rgba(255, 31, 61, 0.35);
-  /* the solid red button recipe, shared by every scuffed_dev page: a red fill, a gloss layer on top (bright upper
-     half, darker lower edge) and a bevel, so the inside of a button has depth instead of being one flat colour */
-  --scd-fill: linear-gradient(140deg, #ff3a55, #ff1f3d 45%, #c4102c);
-  --scd-fill-hover: linear-gradient(140deg, #ff5068, #ff2d48 45%, #d4142f);
-  --scd-fill-danger: linear-gradient(140deg, #e0223f, #b3122b 50%, #7d0a1c);
-  --scd-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.1) 45%, rgba(255, 255, 255, 0) 52%, rgba(0, 0, 0, 0.16) 100%);
-  --scd-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.42), inset 0 -2px 0 rgba(0, 0, 0, 0.24), inset 0 0 0 1px rgba(255, 255, 255, 0.07);
-  --scd-lift: 0 8px 22px -8px rgba(255, 31, 61, 0.5), 0 0 0 1px rgba(110, 6, 18, 0.6);
+  --scd-fill: linear-gradient(150deg, #4a1020, #280c15 57%, #190c12);
+  --scd-fill-hover: linear-gradient(150deg, #68192d, #39101e 58%, #210d16);
+  --scd-fill-danger: linear-gradient(150deg, #5c1526, #310c17);
+  --scd-gloss: linear-gradient(180deg, #ffa2b312, transparent 64%);
+  --scd-bevel: inset 0 1px 0 #ffa2b31a;
+  --scd-lift: 0 0 0 1px #e6365280;
+  --scd-edge: #ef4562;
+  --scd-muted: #b9a7b0;
 }
 
 body { background: radial-gradient(ellipse 90% 50% at 50% -10%, rgba(255, 31, 61, 0.1), transparent 70%), var(--color-surface); }
@@ -29,29 +29,116 @@ body { background: radial-gradient(ellipse 90% 50% at 50% -10%, rgba(255, 31, 61
   -webkit-text-fill-color: transparent;
 }
 
-/* red buttons: softly rounded, a glossy top edge, a red gradient and a glow underneath (the same form as the
-   commit button in /scuffed_dev/images/'s cropper). Every .btn-primary on the scuffed_dev pages. */
+/* Actions and badge pills follow the same shaded, outlined surface. */
 .btn-primary {
-  border-color: transparent;
-  border-radius: 10px;
+  border-color: var(--scd-edge);
+  border-radius: 999px;
   background: var(--scd-gloss), var(--scd-fill);
-  box-shadow: var(--scd-lift), var(--scd-bevel);
-  text-shadow: 0 1px 1px rgba(80, 0, 12, 0.45);
-  transition: box-shadow 0.15s ease, transform 0.12s ease, filter 0.15s ease;
+  box-shadow: var(--scd-bevel);
+  color: #fff3f6;
+  transition: background .15s ease, border-color .15s ease, transform .12s ease;
 }
 .btn-primary:hover:not(:disabled) {
-  border-color: transparent;
+  border-color: #ff7992;
   background: var(--scd-gloss), var(--scd-fill-hover);
-  box-shadow: 0 10px 28px -8px rgba(255, 31, 61, 0.65), 0 0 0 1px rgba(110, 6, 18, 0.6), var(--scd-bevel);
 }
-.btn-primary:active:not(:disabled) {
-  transform: translateY(1px);
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.06)), var(--scd-fill);   /* pressed: the gloss flips */
-  box-shadow: 0 3px 10px -6px var(--scd-glow), 0 0 0 1px rgba(110, 6, 18, 0.6), inset 0 2px 4px rgba(0, 0, 0, 0.3);
-}
-.btn-primary:focus-visible { outline: 2px solid #ff6b8b; outline-offset: 2px; }
-.btn-primary:disabled { filter: saturate(0.6) brightness(0.8); box-shadow: none; }
+.btn-primary:active:not(:disabled) { transform: translateY(1px); }
+.btn-primary:focus-visible { outline: 2px solid #ff879c; outline-offset: 3px; }
+.btn-primary:disabled { opacity: .55; }
 
+html[data-scuffed-web] { --scd-page: 82rem; }
+html[data-scuffed-web] .navigation-container {
+  max-width: var(--scd-page);
+  gap: clamp(.6rem, 1.5vw, 1.5rem);
+  padding-inline: clamp(14px, 3vw, 30px);
+}
+html[data-scuffed-web] .navigation-desktop-menu {
+  margin-left: auto;
+  gap: clamp(.6rem, 1.7vw, 1.45rem);
+  white-space: nowrap;
+}
+html[data-scuffed-web] .navigation-desktop-menu .navigation-link { font-size: .86rem; }
+html[data-scuffed-web] main.perms {
+  max-width: var(--scd-page);
+  padding: clamp(22px, 3.4vw, 44px) clamp(14px, 3vw, 30px) 60px;
+  gap: clamp(17px, 2vw, 26px);
+}
+html[data-scuffed-web] .perms-hero:not(.hub-hero) { background: none; padding-bottom: 0; }
+html[data-scuffed-web] .perms { --perms-card: #170e14; --perms-muted: var(--scd-muted); }
+
+html[data-scuffed-web] .soc-dock {
+  position: relative;
+  inset: auto;
+  z-index: 2;
+  flex: none;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #7c293b;
+  border-radius: 999px;
+  background: var(--scd-fill);
+  box-shadow: var(--scd-bevel);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-scuffed-web] .soc-dock-btn {
+  width: 37px;
+  height: 37px;
+  color: #ffe3ea;
+}
+html[data-scuffed-web] .soc-dock-btn:hover,
+html[data-scuffed-web] .soc-dock-btn[aria-expanded="true"] { background: #641a2b; border-color: #a73b52; }
+html[data-scuffed-web] .soc-dock-btn:focus-visible { outline-color: #ff8ba0; }
+html[data-scuffed-web] .soc-dock-lv { color: #fff1f4; border-color: #ad3d57; background: #4c1324; }
+html[data-scuffed-web] .soc-count,
+html[data-scuffed-web] .hub-count {
+  border: 1px solid #b23950;
+  border-radius: 999px;
+  background: var(--scd-fill-hover);
+  color: #fff4f7;
+  box-shadow: none;
+}
+html[data-scuffed-web] .soc-count { min-width: 17px; line-height: 15px; text-align: center; }
+html[data-scuffed-web] .soc-pop {
+  right: 0;
+  width: min(365px, calc(100vw - 28px));
+  top: calc(100% + 10px);
+  border-color: #87364a;
+  background: linear-gradient(145deg, #29121c, #140d13);
+  box-shadow: 0 18px 52px #000b;
+  scrollbar-width: thin;
+  scrollbar-color: #80384e #211019;
+}
+.scd-web-notices { display: grid; gap: 7px; margin: 0 0 10px; }
+.scd-web-notices h4 {
+  margin: 0; padding: 2px 4px;
+  font: 700 .68rem var(--font-family-heading);
+  color: #ff9caf; text-transform: uppercase; letter-spacing: .08em;
+}
+.scd-web-note {
+  display: grid; gap: 5px; padding: 9px 11px;
+  border: 1px solid #6b2a3b; border-radius: 9px; background: #211019;
+}
+.scd-web-note.unread { border-color: #dc4866; background: #361424; }
+.scd-web-note strong, .scd-web-note p { overflow-wrap: anywhere; }
+.scd-web-note p { margin: 0; color: #ead2db; font-size: .8rem; line-height: 1.45; white-space: pre-wrap; }
+.scd-web-note time { color: #bb9da9; font-size: .68rem; }
+
+@media (max-width: 1070px) {
+  html[data-scuffed-web] .navigation-logo { margin-right: auto; }
+  html[data-scuffed-web] .navigation-desktop-menu { display: none; }
+  html[data-scuffed-web] #siteNav .navigation-toggle,
+  html[data-scuffed-web] .navigation-mobile-header .navigation-toggle { display: flex; }
+  html[data-scuffed-web] .navigation-mobile-overlay.is-open { display: flex; }
+  html[data-scuffed-web] .soc-pop { position: fixed; top: 4.45rem; right: 14px; width: min(365px, calc(100% - 28px)); }
+}
+@media (max-width: 370px) {
+  html[data-scuffed-web] .navigation-container { gap: 6px; }
+  html[data-scuffed-web] .navigation-logo .section-title { font-size: 1.04rem; }
+  html[data-scuffed-web] .soc-dock-btn { width: 33px; height: 35px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-scuffed-web] .btn-primary, html[data-scuffed-web] .soc-pop { animation: none; transition: none; }
+}
 /* the perms pages' "added" chips and good statuses were green; light blue instead */
 .perms { --perms-good: #7cc4ff; }
 

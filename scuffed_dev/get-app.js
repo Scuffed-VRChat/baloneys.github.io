@@ -7,6 +7,7 @@
   'use strict';
 
   var APP_URL = 'https://kanaris-beans.com/scuffed_dev/app/';
+  var PREF = 'scd-web-app-setup-open';
   var QR_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
 
   function $(id) { return document.getElementById(id); }
@@ -44,17 +45,13 @@
     if (!box) return;
     box.textContent = '';
     var head = el('div', 'ga-head');
-    var titles = el('div');
-    titles.appendChild(el('h2', null, 'Get the app'));
-    titles.appendChild(el('p', 'perms-note', 'The board, images, announcements and deploys on your phone, with notifications.'));
-    head.appendChild(titles);
     // Android / iOS switch, top right
     var seg = el('div', 'ga-seg');
     seg.setAttribute('role', 'tablist');
     [['android', 'Android'], ['ios', 'iOS']].forEach(function (p) {
       var b = el('button', p[0] === platform ? 'on' : '', p[1]);
       b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(p[0] === platform));
-      b.addEventListener('click', function () { if (platform !== p[0]) { platform = p[0]; render(); } });
+      b.addEventListener('click', function () { if (platform !== p[0]) { platform = p[0]; render(); box.querySelector('[aria-selected=true]').focus(); } });
       seg.appendChild(b);
     });
     head.appendChild(seg);
@@ -135,7 +132,12 @@
 
   // draw once the account is known; the hub section itself is only shown to staff (core.js)
   function start() {
-    if (!$('getApp')) return;
+    var details = $('getAppPanel');
+    if (!details) return;
+    try { details.open = localStorage.getItem(PREF) === '1'; } catch (e) { /* optional preference */ }
+    details.addEventListener('toggle', function () {
+      try { localStorage.setItem(PREF, details.open ? '1' : '0'); } catch (e) { /* private mode */ }
+    });
     render();
     if (window.GameSocial && window.GameSocial.ready) window.GameSocial.ready(render);
   }

@@ -14,7 +14,7 @@
     { href: BOARD, name: 'Dev board', desc: 'Tasks and suggestions for the world: claim, assign, move them through each phase.', need: 2 },
     { href: '/scuffed_dev/images/', name: 'World images', desc: 'Posters, player photos, logos and ads the world downloads. Admins suggest images; developers approve and publish them.', need: 2 },
     { href: '/scuffed_perms/', name: 'Permissions', desc: 'Who holds which role in the world. The world picks changes up within 5–10 minutes.', need: 3 },
-    { href: '/announcements/', name: 'Announcements', desc: 'The spawn board text and lobby notifications for Scuffed and Straya.', need: 2 },
+    { href: '/announcements/', name: 'Announcements', desc: 'World boards, lobby pop-ups and app-only announcements.', need: 2 },
     { href: '/moderation.html', name: 'Moderation', desc: 'Reports, bans, the chat filter and staff roles for the site.', need: 1 }
   ];
 
@@ -31,21 +31,12 @@
     return b;
   }
 
-  // The strip above everything: you, your numbers, and the open suggestions.
+  // Your board counts, just below the account chip in the hero.
   function renderHeader() {
     var me = SD.me();
     var items = data.items;
     var box = $('hubMe');
     box.textContent = '';
-    var who = el('div', 'hub-who');
-    var p = me.id ? SD.person(me.id, me.name) : { name: me.name, avatar: null };
-    who.appendChild(SD.avatar(p, 44));
-    var t = el('div', 'hub-who-text');
-    t.appendChild(el('strong', null, me.name));
-    t.appendChild(el('span', null, (SD.LEVEL_NAMES[me.level] || 'Staff') + (me.id ? '' : ' · no profile in this browser')));
-    who.appendChild(t);
-    box.appendChild(who);
-
     var mine = items.filter(function (it) { return isMine(it, me); });
     var active = mine.filter(function (it) { return it.status !== 'complete'; });
     var stats = el('div', 'hub-stats');
@@ -70,10 +61,10 @@
       a.href = pg.href;
       var head = el('div', 'hub-page-head');
       head.appendChild(el('h3', null, pg.name));
-      head.appendChild(el('span', 'db-tag', locked ? 'Needs ' + SD.LEVEL_NAMES[pg.need] : SD.LEVEL_NAMES[pg.need] + '+'));
+      head.appendChild(el('span', 'db-tag', SD.LEVEL_NAMES[pg.need] + '+'));
       a.appendChild(head);
       a.appendChild(el('p', null, pg.desc));
-      a.appendChild(el('span', 'hub-page-go', locked ? 'You can look, but it will ask for a higher role' : 'Open →'));
+      a.appendChild(el('span', 'hub-page-go', locked ? 'Requires ' + SD.LEVEL_NAMES[pg.need] : 'Open →'));
       grid.appendChild(a);
     });
   }

@@ -1,0 +1,50 @@
+/* The staff announcement editor, shared colors from scuffed_dev/theme.css. */
+html[data-scuffed-web] .announcements-page { --scd-page: 74rem; }
+.announcements-page .perms-hero { gap: 6px; }
+.announcements-page .perms-hero .section-title { font-size: clamp(1.7rem, 3.6vw, 2.65rem); letter-spacing: -.035em; }
+.announcements-page #gate.ann-signed { display: none; }
+.announcements-page #announcePanel { border: 1px solid #703045; padding: clamp(13px, 2vw, 23px); gap: 16px; }
+.ann-destinations { display: flex; flex-wrap: wrap; gap: 7px; padding-bottom: 14px; border-bottom: 1px solid #4d2334; }
+.ann-destination {
+  flex: 0 1 auto; min-height: 38px; padding: 6px 15px;
+  border: 1px solid #633044; border-radius: 999px;
+  background: #201019; color: #dac4cf; cursor: pointer;
+  font: 700 .83rem var(--font-family-heading);
+}
+.ann-destination:hover { color: #fff; border-color: #bd4c65; }
+.ann-destination[aria-pressed="true"] { color: #fff3f6; border-color: var(--scd-edge); background: var(--scd-fill); }
+.ann-destination:focus-visible { outline: 2px solid #ff87a2; outline-offset: 2px; }
+.ann-pane { display: grid; gap: 15px; min-width: 0; }
+.ann-world-head h2 { margin: 0; font-size: 1.12rem; }
+.ann-world-head p { margin: 3px 0 0; }
+.ann-grid { display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.ann-grid-app { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+.ann-field, .ann-preview {
+  display: grid; gap: 8px; min-width: 0; padding: 13px;
+  border: 1px solid #542537; border-radius: 11px; background: #190e16;
+}
+.ann-field label, .ann-preview h3 { font: 700 .87rem var(--font-family-heading); }
+.ann-field p, .ann-preview h3 { margin: 0; }
+.ann-field .perms-input { width: 100%; min-width: 0; background: #0e090f; }
+.ann-field .perms-input:focus { border-color: #f36280; }
+.ann-field .perms-announce { min-height: 0; resize: vertical; }
+#announceNotes { padding-block: 5px; }
+.ann-optional { font-family: var(--font-family-body); font-size: .68rem; font-weight: 400; color: var(--scd-muted); }
+.ann-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ann-actions .perms-status:empty { display: none; }
+.ann-actions .perms-status { flex: 1 1 11rem; margin: 0; }
+.ann-preview { background: linear-gradient(145deg, #27131f, #180e15 78%); }
+.ann-preview .scd-web-note p { max-height: 240px; overflow: auto; }
+.ann-confirm {
+  width: min(495px, calc(100% - 24px)); padding: 18px;
+  color: #fdf2f7; background: #22121d; border: 1px solid #9a4560; border-radius: 13px;
+}
+.ann-confirm::backdrop { background: #080309bb; }
+.ann-confirm form { display: grid; gap: 12px; }
+.ann-confirm h2 { margin: 0; font: 750 1.12rem var(--font-family-heading); }
+.ann-confirm-preview p { max-height: 36vh; overflow: auto; }
+.ann-confirm .ann-actions { justify-content: flex-end; }
+@media (max-width: 680px) {
+  .ann-grid, .ann-grid-app { grid-template-columns: 1fr; }
+  .ann-field textarea { max-height: 260px; }
+}

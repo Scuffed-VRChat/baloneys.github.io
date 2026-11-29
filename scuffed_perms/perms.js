@@ -46,7 +46,7 @@
   function hasRoles() { return !!$('roleGrid'); }
   function hasAnnouncements() { return !!$('announcePanel'); }
   function readModToken() { try { return sessionStorage.getItem(MOD_TOKEN_KEY); } catch (e) { return null; } }
-  function storeModToken(t) { try { if (t) sessionStorage.setItem(MOD_TOKEN_KEY, t); else sessionStorage.removeItem(MOD_TOKEN_KEY); } catch (e) { /* tab-only anyway */ } }
+  function storeModToken(t) { try { if (t) sessionStorage.setItem(MOD_TOKEN_KEY, t); else sessionStorage.removeItem(MOD_TOKEN_KEY); } catch (e) { /* tab-only anyway */ } window.dispatchEvent(new Event('scuffed:staff-session')); }
 
   /* ---------- the Worker ---------- */
 
@@ -170,6 +170,10 @@
     show('setup', state === 'create');
     show('hero', state !== 'create');
     show('gate', state !== 'create');
+    if (hasAnnouncements()) {
+      $('gate').classList.toggle('ann-signed', state === 'admin' && !modToken);
+      renderAppPreview();
+    }
     show('socMenu', !!p && (state === 'admin' || state === 'denied'));
     show('masterPanel', state === 'create' || state === 'denied');
     show('masterLogout', state === 'admin' && !!modToken);
@@ -178,7 +182,11 @@
     show('roles', state === 'admin');
     show('worldPanel', state === 'admin');
     show('announcePanel', state === 'admin');
-    if (state === 'admin' && hasAnnouncements() && !announce.started) { announce.started = true; loadAnnouncements(); }
+    if (state === 'admin' && hasAnnouncements() && !announce.started) {
+      announce.started = true;
+      if (location.hash === '#app') chooseWorld('app');
+      else loadAnnouncements();
+    }
     if (state !== 'admin' && hasRoles()) { $('roleGrid').textContent = ''; show('saveBar', false); }
     if (state === 'create') mountEditor(); else status('createStatus', '');
     if (p) buildSocialMenu();
@@ -422,7 +430,9 @@
 
   var WORLD_NAMES = { scuffed: 'Scuffed', straya: 'Straya' };
   var NOTIFIER = '[notifier]';
-  var announce = { world: 'scuffed', sha: '', loaded: '', busy: false, started: false, stamps: {} };
+  var announce = { world: 'scuffed', destination: 'scuffed', sha: '', original: null, ready: false,
+    busy: false, started: false, stamps: {}, drafts: {} };
+  var sendingApp = false;
   // Each notification is saved as "[notifier] @<UTC time> text", e.g. "[notifier] @2026-11-20T08:15:00Z Karaoke in 10!".
   // The world pops it up when the board reads it within 10 minutes of that time. Text you leave alone keeps its time.
   function nowUtc() { return new Date().toISOString().slice(0, 19) + 'Z'; }   // UTC+0, to the second
@@ -457,52 +467,67 @@
     return lines.length ? lines.join('\n') + '\n' : '';
   }
 
-  function announceDirty() { return !!$('announceText') && composeAnnouncements() !== announce.loaded; }
+  function announceDirty() {
+    return !!announce.original && ($('announceText').value !== announce.original.board || $('announceNotes').value !== announce.original.notes);
+  }
+
+  function hasAnnouncementDrafts() {
+    if (!hasAnnouncements()) return false;
+    return announceDirty() || Object.keys(announce.drafts).some(function (world) {
+      var d = announce.drafts[world];
+      return world !== announce.world && d.original && (d.board !== d.original.board || d.notes !== d.original.notes);
+    }) || !!($('annAppTitle').value.trim() || $('annAppText').value.trim());
+  }
 
   function paintWorld() {
     document.querySelectorAll('#announcePanel [data-world]').forEach(function (b) {
-      var on = b.getAttribute('data-world') === announce.world;
-      b.className = 'btn btn-sm ' + (on ? 'btn-primary' : 'btn-outline');
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      var world = b.getAttribute('data-world');
+      b.setAttribute('aria-pressed', String(world === announce.destination));
+      b.disabled = announce.busy && world !== 'app' && world !== announce.world;
     });
+    show('annWorld', announce.destination !== 'app');
+    show('annApp', announce.destination === 'app');
     $('announceSave').textContent = 'Save ' + WORLD_NAMES[announce.world];
     $('announceWorldName').textContent = WORLD_NAMES[announce.world];
+    $('announceSave').disabled = announce.busy || !announce.ready;
+    $('announceReload').disabled = announce.busy;
+    $('announceText').disabled = $('announceNotes').disabled = announce.busy || !announce.original;
   }
 
   function loadAnnouncements(message) {
     if (announce.busy || !me) return;
     announce.busy = true;
     paintWorld();
-    $('announceText').disabled = $('announceNotes').disabled = true;
-    status('announceStatus', 'Loading the ' + WORLD_NAMES[announce.world] + ' announcements…');
+    status('announceStatus', 'Loading ' + WORLD_NAMES[announce.world] + '…');
     worker('/announcements?world=' + announce.world).then(function (data) {
       announce.sha = data.sha;
       announce.stamps = {};
       var parts = splitAnnouncements(data.text);
       $('announceText').value = parts.board;
       $('announceNotes').value = parts.notes;
-      announce.loaded = composeAnnouncements();
-      status('announceStatus', message || (data.exists ? '' : 'The ' + WORLD_NAMES[announce.world] + ' board has no announcements yet; saving creates them.'), message ? 'good' : '');
+      announce.original = parts;
+      announce.ready = true;
+      status('announceStatus', message || (data.exists ? '' : 'This world’s board is empty.'), message ? 'good' : '');
     }).catch(function (e) {
+      announce.ready = false;
       status('announceStatus', 'Couldn’t load the announcements: ' + e.message, 'bad');
-    }).then(function () { announce.busy = false; $('announceText').disabled = $('announceNotes').disabled = false; });
+    }).finally(function () { announce.busy = false; paintWorld(); });
   }
 
   function saveAnnouncements() {
-    if (announce.busy || !me) return;
+    if (announce.busy || !me || !announce.ready) return;
     if (!announceDirty()) { status('announceStatus', 'Nothing changed.'); return; }
     announce.busy = true;
-    $('announceSave').disabled = true;
+    paintWorld();
     status('announceStatus', 'Saving…');
     var what = WORLD_NAMES[announce.world] + ' announcements';
     worker('/announcements', { world: announce.world, text: composeAnnouncements(), sha: announce.sha }).then(function (res) {
-      announce.busy = false; $('announceSave').disabled = false;
+      announce.busy = false;
       if (res.commit && window.ScuffedDeploy) window.ScuffedDeploy.watch({ commit: res.commit, live: res.live, label: what });
-      loadAnnouncements(res.commit
-        ? 'Saved (' + res.commit.slice(0, 7) + '). ' + WORLD_NAMES[announce.world] + ' shows it within about 15 minutes; new notifications pop up for the lobby then.'
-        : 'Nothing to save: it already matched.');
+      loadAnnouncements(res.commit ? 'Saved. Allow about 15 minutes for the world to update.' : 'The world already has this text.');
     }).catch(function (e) {
-      announce.busy = false; $('announceSave').disabled = false;
+      announce.busy = false;
+      paintWorld();
       status('announceStatus', 'Not saved: ' + e.message, 'bad');
       if (e.status === 401 || e.status === 403) { checkAccess(); return; }
       if (window.ScuffedDeploy) window.ScuffedDeploy.saveFailed({ label: what, error: e, retry: saveAnnouncements });
@@ -510,10 +535,71 @@
   }
 
   function chooseWorld(world) {
-    if (world === announce.world || announce.busy) return;
-    if (announceDirty() && !confirm('Switching worlds throws away your unsaved ' + WORLD_NAMES[announce.world] + ' changes. Switch anyway?')) return;
-    announce.world = world;
-    loadAnnouncements();
+    if (world === announce.destination || (announce.busy && world !== 'app')) return;
+    announce.destination = world;
+    if (world === 'app') { paintWorld(); return; }
+    if (world !== announce.world) {
+      if (announce.original) announce.drafts[announce.world] = {
+        board: $('announceText').value, notes: $('announceNotes').value, original: announce.original,
+        sha: announce.sha, stamps: announce.stamps, ready: announce.ready
+      };
+      announce.world = world;
+      var draft = announce.drafts[world];
+      announce.sha = draft ? draft.sha : '';
+      announce.stamps = draft ? draft.stamps : {};
+      announce.original = draft ? draft.original : null;
+      announce.ready = draft ? draft.ready : false;
+      $('announceText').value = draft ? draft.board : '';
+      $('announceNotes').value = draft ? draft.notes : '';
+      status('announceStatus', '');
+    }
+    if (!announce.original) loadAnnouncements();
+    else paintWorld();
+  }
+
+  function appDraft() {
+    return { title: $('annAppTitle').value.trim(), text: $('annAppText').value.trim() };
+  }
+
+  function renderAppPreview() {
+    var draft = appDraft();
+    $('annPreviewTitle').textContent = draft.title || 'scuffed_dev announcement';
+    $('annPreviewText').textContent = draft.text || 'Your message will appear here.';
+    $('annPreviewBy').textContent = me ? '— ' + me.actor : '';
+  }
+
+  function reviewAppAnnouncement(e) {
+    e.preventDefault();
+    if (!me || sendingApp) return;
+    var draft = appDraft();
+    if (!draft.text) { status('annAppStatus', 'Write the announcement first.', 'bad'); $('annAppText').focus(); return; }
+    var dialog = $('annAppConfirm');
+    $('annConfirmTitle').textContent = draft.title || 'scuffed_dev announcement';
+    $('annConfirmText').textContent = draft.text + '\n\n— ' + me.actor;
+    dialog.returnValue = '';
+    dialog.showModal();
+  }
+
+  function sendAppAnnouncement() {
+    if ($('annAppConfirm').returnValue !== 'send' || !me || sendingApp) return;
+    var draft = appDraft();
+    if (!draft.text) return;
+    sendingApp = true;
+    $('annAppReview').disabled = $('annAppTitle').disabled = $('annAppText').disabled = true;
+    status('annAppStatus', 'Sending…');
+    worker('/announcements/app', draft).then(function (result) {
+      $('annAppTitle').value = $('annAppText').value = '';
+      renderAppPreview();
+      var sent = Number(result.sent) || 0;
+      status('annAppStatus', 'Published to the staff Inbox. ' + (sent === 1 ? '1 phone alerted.' : sent + ' phones alerted.'), 'good');
+      window.dispatchEvent(new Event('scuffed:announcements-sent'));
+    }).catch(function (e) {
+      status('annAppStatus', 'Not sent: ' + e.message, 'bad');
+      if (e.status === 401 || e.status === 403) checkAccess();
+    }).finally(function () {
+      sendingApp = false;
+      $('annAppReview').disabled = $('annAppTitle').disabled = $('annAppText').disabled = false;
+    });
   }
 
   /* ---------- boot ---------- */
@@ -552,10 +638,14 @@
     });
     on('recheck', 'click', checkAccess);
     document.querySelectorAll('#announcePanel [data-world]').forEach(function (b) { b.addEventListener('click', function () { chooseWorld(b.getAttribute('data-world')); }); });
+    on('annAppForm', 'submit', reviewAppAnnouncement);
+    on('annAppConfirm', 'close', sendAppAnnouncement);
+    on('annAppTitle', 'input', renderAppPreview);
+    on('annAppText', 'input', renderAppPreview);
     on('announceSave', 'click', saveAnnouncements);
     on('announceReload', 'click', function () { if (!announceDirty() || confirm('Throw away your unsaved announcement changes?')) loadAnnouncements(); });
     on('createProfile', 'click', createProfile);
-    window.addEventListener('beforeunload', function (e) { if (changedRoles().length || (announce.started && announceDirty())) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('beforeunload', function (e) { if (changedRoles().length || hasAnnouncementDrafts()) { e.preventDefault(); e.returnValue = ''; } });
 
     modToken = readModToken();
     gate('checking');
