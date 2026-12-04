@@ -9,6 +9,7 @@ v15 Patch Notes
 - Reworked potato mode, now disables more effects, geometry, and animations in certain places where they were too heavy.
 - Limited Grass rendering when in low and below.
 - Tidied up the backend.
+- We are aware we are being copied.
 - Reduced latency from 11ms to 4.5ms in tests.
 - Fixed the room counters outside rooms to properly display whose where.
 - Added LODs to all UI to reduce their impact when not visible.
