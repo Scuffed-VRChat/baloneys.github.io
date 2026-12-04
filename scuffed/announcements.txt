@@ -1,7 +1,9 @@
 Welcome to .SCUFFED.
 
 New version out!
-We've updated the world to address performance and lag across the board, we're testing fixes to UNO, the portable tablet, the props, and much more so let us know if you have any problems, we'll add known issues below.
+
+SCUFFED has been super optimised, potato mode has had improvements but overall hitching and lag should be addressed on a major scale.
+
 New additions:
 - Fast travel added to world tablet, alongside player teleporting too. We've added the feature to favourite people on the fast travel list with a star next to their name; anyone whose starred will appear on the top of your list.
 - We've added a new gamba tab to the portable tablet that'll enable spinning of the lucky wheel anywhere in the world, give it a go!
@@ -22,4 +24,4 @@ baloneys is tired
 Epsi is a femboy
 Fenic is hungry
 
-[notifier] @2026-11-27T22:40:48Z Test mobile push 4
+[notifier] @2026-12-04T07:19:46Z New version of SCUFFED out, check it out!
