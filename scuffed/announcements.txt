@@ -4,15 +4,16 @@ New version out!
 
 SCUFFED has been super optimised, potato mode has had improvements but overall hitching and lag should be addressed on a major scale.
 
-New additions:
-- Fast travel added to world tablet, alongside player teleporting too. We've added the feature to favourite people on the fast travel list with a star next to their name; anyone whose starred will appear on the top of your list.
-- We've added a new gamba tab to the portable tablet that'll enable spinning of the lucky wheel anywhere in the world, give it a go!
-- Props can be disabled in the settings menu, and are disabled in potato mode, this should vastly improve performance; props were updated to be optimised recently too.
-- The DJ lights that affect the world are now disabled in epilepsy mode, epilepsy mode can be enabled in spawn and this should improve your experience if you struggle with epilepsy.
-- Props placed with the prop menu can have their material and colour changed dynamically.
-- The global DJ lights have been removed on quest, and this should improve performance as they're no longer bundled with the build.
-
-Thanks for bearing with us! Let us know if you have any problems, the world is still under heavy development and more optimisations should be seen around the corner!
+v15 Patch Notes
+- Optimised Pachinko, NPC Fighting, To the Moon, Lucky Wheel, Slots, Bowling, UNO, Horse Racing, Heist, Props, Grass, and Particles so they're not as heavy on the CPU.
+- Reworked potato mode, now disables more effects, geometry, and animations in certain places where they were too heavy.
+- Limited Grass rendering when in low and below.
+- Tidied up the backend.
+- Reduced latency from 11ms to 4.5ms in tests.
+- Fixed the room counters outside rooms to properly display whose where.
+- Added LODs to all UI to reduce their impact when not visible.
+- Changed UI shaders from their default to VRChat's SuperSampledUI shader for improved clarity in VR.
+- Added a loading screen that'll appear when loading in assets at spawn.
 
 - the SCUFFED team
 
@@ -23,5 +24,3 @@ Chips and Bucks need to be swapped around.
 baloneys is tired
 Epsi is a femboy
 Fenic is hungry
-
-[notifier] @2026-12-04T07:19:46Z New version of SCUFFED out, check it out!
