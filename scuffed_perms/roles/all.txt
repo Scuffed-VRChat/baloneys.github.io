@@ -37,6 +37,7 @@ DreamyAbyss
 LyraTheDragon
 Le_Pocket
 SmurfMan
+BigTruth
 
 ### FILE: premiums.txt
 （Jay）
