@@ -38,6 +38,7 @@ LyraTheDragon
 Le_Pocket
 SmurfMan
 BigTruth
+Levidel
 
 ### FILE: premiums.txt
 （Jay）
