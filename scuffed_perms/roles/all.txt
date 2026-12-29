@@ -22,7 +22,6 @@ soup canyon
 EpsiFrost
 Fenic
 baloneys
-Levidel
 
 ### FILE: djs.txt
 PrimordialAbyss
