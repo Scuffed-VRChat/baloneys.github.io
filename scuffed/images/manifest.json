@@ -194,13 +194,138 @@
    "by": "Kyle (scene import)",
    "at": "2026-11-26T17:30:26Z"
   },
+  "hosting/1.png": {
+   "w": 512,
+   "h": 512,
+   "from": "SCUFFED.png",
+   "by": "Kyle (scene import)",
+   "at": "2026-12-29T14:31:26.711Z",
+   "caption": "SCUFFED"
+  },
+  "hosting/10.png": {
+   "w": 512,
+   "h": 384,
+   "from": "Yiffnet.png",
+   "by": "Kyle (scene import)",
+   "at": "2026-12-29T14:31:26.754Z",
+   "caption": "Yiffnet Protocol"
+  },
+  "hosting/11.png": {
+   "w": 510,
+   "h": 512,
+   "from": "TCGC.png",
+   "by": "Kyle (scene import)",
+   "at": "2026-12-29T14:31:26.754Z",
+   "caption": "Card Game Connoisseurs"
+  },
+  "hosting/12.png": {
+   "w": 512,
+   "h": 512,
+   "from": "Debauchery Party.png",
+   "by": "Kyle (scene import)",
+   "at": "2026-12-29T14:31:26.754Z",
+   "caption": "Debauchery Party"
+  },
+  "hosting/13.png": {
+   "w": 512,
+   "h": 512,
+   "from": "Twisted souls.png",
+   "by": "Kyle (scene import)",
+   "at": "2026-12-29T14:31:26.788Z",
+   "caption": "Twisted Souls"
+  },
+  "hosting/14.png": {
+   "w": 512,
+   "h": 341,
+   "from": "DrunkX.png",
+   "by": "Kyle (scene import)",
+   "at": "2026-12-29T14:31:26.788Z",
+   "caption": "DrunkX"
+  },
+  "hosting/15.png": {
+   "w": 512,
+   "h": 512,
+   "from": "DontThinkJustDrink.png",
+   "by": "Kyle (scene import)",
+   "at": "2026-12-29T14:31:26.788Z",
+   "caption": "Don't Think, Just Drink"
+  },
+  "hosting/2.png": {
+   "w": 388,
+   "h": 389,
+   "from": "Aethesys.png",
+   "by": "Kyle (scene import)",
+   "at": "2026-12-29T14:31:26.711Z",
+   "caption": "Aethesys"
+  },
+  "hosting/3.png": {
+   "w": 512,
+   "h": 288,
+   "from": "buzzbuddies.png",
+   "by": "Kyle (scene import)",
+   "at": "2026-12-29T14:31:26.711Z",
+   "caption": "Buzz Buddies"
+  },
+  "hosting/4.png": {
+   "w": 512,
+   "h": 512,
+   "from": "LastcallLounge.png",
+   "by": "Kyle (scene import)",
+   "at": "2026-12-29T14:31:26.711Z",
+   "caption": "Last Call Lounge"
+  },
+  "hosting/5.png": {
+   "w": 512,
+   "h": 512,
+   "from": "MIsFits.jpg",
+   "by": "Kyle (scene import)",
+   "at": "2026-12-29T14:31:26.711Z",
+   "caption": "Misfits"
+  },
+  "hosting/6.png": {
+   "w": 512,
+   "h": 512,
+   "from": "SexyGogo.png",
+   "by": "Kyle (scene import)",
+   "at": "2026-12-29T14:31:26.711Z",
+   "caption": "Sexy GoGo"
+  },
+  "hosting/7.png": {
+   "w": 512,
+   "h": 512,
+   "from": "STWL_20261014_192509_0000.png",
+   "by": "Kyle (scene import)",
+   "at": "2026-12-29T14:31:26.754Z",
+   "caption": "Spin The Wheel Lovers"
+  },
+  "hosting/8.png": {
+   "w": 512,
+   "h": 512,
+   "from": "Succubus Gang.png",
+   "by": "Kyle (scene import)",
+   "at": "2026-12-29T14:31:26.754Z",
+   "caption": "Succubus Gang"
+  },
+  "hosting/9.png": {
+   "w": 512,
+   "h": 512,
+   "from": "wanderingdisco.png",
+   "by": "Kyle (scene import)",
+   "at": "2026-12-29T14:31:26.754Z",
+   "caption": "Wandering Disco"
+  },
   "players/41.png": {
    "w": 284,
    "h": 512,
    "from": "41.png",
    "source": "Assets/Prem Member Photos/41.png",
    "by": "Kyle (scene import)",
-   "at": "2026-11-26T17:30:26Z"
+   "at": "2026-11-26T17:30:26Z",
+   "caption": "Elysium",
+   "vrchat": [
+    "Elysium․"
+   ],
+   "wall": true
   },
   "players/abyss.png": {
    "w": 512,
@@ -208,14 +333,36 @@
    "from": "Abyss.png",
    "source": "Assets/Prem Member Photos/Abyss.png",
    "by": "Kyle (scene import)",
-   "at": "2026-11-26T17:30:26Z"
+   "at": "2026-11-26T17:30:26Z",
+   "caption": "Primordial Abyss x2",
+   "vrchat": [
+    "PrimordialAbyss"
+   ],
+   "wall": true
+  },
+  "players/devoury.png": {
+   "w": 288,
+   "h": 512,
+   "from": "Devo Premo pic.png",
+   "by": "Kyle (scene import)",
+   "at": "2026-12-29T14:31:26.675Z",
+   "caption": "Devoury",
+   "vrchat": [
+    "Devoury"
+   ],
+   "wall": true
   },
   "players/eb453818-2f10-4c10-bc8e-46715a063a7d.png": {
    "w": 341,
    "h": 512,
    "from": "epsi poster.png",
    "by": "Real Fenic (dev)",
-   "at": "2026-12-04T12:11:37.312Z"
+   "at": "2026-12-04T12:11:37.312Z",
+   "caption": "Epsi",
+   "vrchat": [
+    "EpsiFrost"
+   ],
+   "wall": true
   },
   "players/epsi-walla-photo.png": {
    "w": 379,
@@ -231,7 +378,12 @@
    "from": "EVILMILKBOI.png",
    "source": "Assets/Prem Member Photos/EVILMILKBOI.png",
    "by": "Kyle (scene import)",
-   "at": "2026-11-26T17:30:26Z"
+   "at": "2026-11-26T17:30:26Z",
+   "caption": "Evilgotmilk",
+   "vrchat": [
+    "EvilGotMilk"
+   ],
+   "wall": true
   },
   "players/heirja.png": {
    "w": 288,
@@ -239,7 +391,12 @@
    "from": "Heirja.png",
    "source": "Assets/Prem Member Photos/Heirja.png",
    "by": "Kyle (scene import)",
-   "at": "2026-11-26T17:30:26Z"
+   "at": "2026-11-26T17:30:26Z",
+   "caption": "HEIRJA",
+   "vrchat": [
+    "heirja"
+   ],
+   "wall": true
   },
   "players/johannaaaa.png": {
    "w": 288,
@@ -247,7 +404,12 @@
    "from": "johannaaaa.png",
    "source": "Assets/Prem Member Photos/johannaaaa.png",
    "by": "Kyle (scene import)",
-   "at": "2026-11-26T17:30:26Z"
+   "at": "2026-11-26T17:30:26Z",
+   "caption": "JOHANNA",
+   "vrchat": [
+    "Johanna․"
+   ],
+   "wall": true
   },
   "players/marlon.png": {
    "w": 288,
@@ -256,6 +418,18 @@
    "source": "Assets/Marlon.png",
    "by": "Kyle (scene import)",
    "at": "2026-11-26T17:30:26Z"
+  },
+  "players/scarypanda.png": {
+   "w": 341,
+   "h": 512,
+   "from": "Panda Premo Pic.png",
+   "by": "Kyle (scene import)",
+   "at": "2026-12-29T14:31:26.675Z",
+   "caption": "ScaryPanda",
+   "vrchat": [
+    "ScaryPanda"
+   ],
+   "wall": true
   },
   "players/seany-walla-photo.png": {
    "w": 379,
@@ -271,7 +445,13 @@
    "from": "typh&Monst.png",
    "source": "Assets/Prem Member Photos/typh&Monst.png",
    "by": "Kyle (scene import)",
-   "at": "2026-11-26T17:30:26Z"
+   "at": "2026-11-26T17:30:26Z",
+   "caption": "Typhoon & Monster",
+   "vrchat": [
+    "TyphoonWes",
+    "Monster34027"
+   ],
+   "wall": true
   },
   "players/webb.png": {
    "w": 341,
@@ -279,7 +459,12 @@
    "from": "webb.png",
    "source": "Assets/Prem Member Photos/webb.png",
    "by": "Kyle (scene import)",
-   "at": "2026-11-26T17:30:26Z"
+   "at": "2026-11-26T17:30:26Z",
+   "caption": "TheWebbMD",
+   "vrchat": [
+    "TheWebbMD"
+   ],
+   "wall": true
   },
   "players/wjportrait.png": {
    "w": 351,
@@ -287,7 +472,12 @@
    "from": "WJPortrait.png",
    "source": "Assets/Prem Member Photos/WJPortrait.png",
    "by": "Kyle (scene import)",
-   "at": "2026-11-26T17:30:26Z"
+   "at": "2026-11-26T17:30:26Z",
+   "caption": "WJgames",
+   "vrchat": [
+    "WJgms"
+   ],
+   "wall": true
   },
   "posters/1.png": {
    "w": 362,
