@@ -1000,7 +1000,7 @@
   /* ======================================================================= Images */
 
   var imgs = { data: null, folder: null, pending: [] };
-  var KNOWN_FOLDERS = { posters: 'Posters', players: 'Players', scuffed: 'Scuffed', events: 'Events', ads: 'Ads' };
+  var KNOWN_FOLDERS = { posters: 'Posters', players: 'Players', hosting: 'Group hosting', scuffed: 'Scuffed', events: 'Events', ads: 'Ads' };
   var SUGG = '@suggestions';
   function folderOf(p) { return p.split('/')[0]; }
   function nameOf(p) { return p.split('/').slice(1).join('/'); }
@@ -1097,9 +1097,15 @@
       foot.push(h('button', { class: 'btn primary', type: 'button', html: ic('upload') + (isDev() ? 'Replace' : 'Suggest'), onclick: function () { closeSheet(); pickFiles(p); } }));
       foot.push(h('button', { class: 'btn', type: 'button', html: ic('crop') + 'Crop', onclick: function () { closeSheet(); recrop(p); } }));
     }
-    if (isDev()) {
+    var words = imgs.data.manifest[p] || {}, folder = folderOf(p);
+    if (isDev() && (folder === 'players' || folder === 'hosting')) {
+      body.push(h('div', { class: 'row wrap', style: 'margin-top:10px' },
+        h('button', { class: 'btn sm', type: 'button', html: ic('edit') + 'Name in the world', onclick: function () { nameImage(p, 'caption'); } }),
+        folder === 'players' ? h('button', { class: 'btn sm', type: 'button', html: ic('edit') + 'Lights up for', onclick: function () { nameImage(p, 'vrchat'); } }) : null));
+    }
+    if (isDev() && !words.wall) {
       body.push(h('div', { class: 'row', style: 'margin-top:10px' },
-        h('button', { class: 'btn sm', type: 'button', html: ic('edit') + 'Rename', onclick: function () { renameImage(p); } }),
+        folder === 'hosting' ? null : h('button', { class: 'btn sm', type: 'button', html: ic('edit') + 'Rename', onclick: function () { renameImage(p); } }),
         h('button', { class: 'btn sm ghost', type: 'button', html: ic('trash') + 'Delete', style: 'color:var(--bad)', onclick: function () { deleteImage(p); } })));
     }
     openSheet(nameOf(p), body, foot);
@@ -1121,6 +1127,24 @@
       if (!v) return;
       var to = folderOf(p) + '/' + v.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') + '.png';
       imageSave([{ op: 'move', path: p, to: to, sha: f.sha }], 'Rename ' + nameOf(p)).then(function () { imgs.data = null; route(); }, function (e) { toast(errText(e), 'bad'); });
+    });
+  }
+  // The sign in the world: the name under a picture, or the VRChat names that light it up (same as the website).
+  function nameImage(p, what) {
+    // the newest names first: this screen can have been open for hours
+    loadImages().then(function () {
+      if (!imgs.data.files[p]) { toast(nameOf(p) + ' was deleted.', 'bad'); closeSheet(); route(); return; }
+      askName(p, what);
+    }, function (e) { toast(errText(e), 'bad'); });
+  }
+  function askName(p, what) {
+    var m = imgs.data.manifest[p] || {}, list = m.vrchat || [], sha = imgs.data.files[p].sha;
+    promptSheet(what === 'caption' ? 'Name in the world' : 'Lights up for', what === 'caption' ? 'Name under the picture' : 'VRChat names, with commas', what === 'caption' ? m.caption || '' : list.join(', '), 'Save').then(function (v) {
+      if (v === null || v === undefined) return;
+      // only the edited one is changed, and only if it still says what it said here (the server checks)
+      var op = { op: 'words', path: p, sha: sha, edits: [what], caption: m.caption || '', vrchat: list, was: { caption: m.caption || '', vrchat: list } };
+      if (what === 'caption') op.caption = v.trim(); else op.vrchat = v.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+      imageSave([op], 'Name ' + nameOf(p)).then(function () { closeSheet(); imgs.data = null; route(); }, function (e) { toast(errText(e), 'bad'); if (e.status === 409) { imgs.data = null; route(); } });
     });
   }
   function deleteImage(p) {
@@ -1175,6 +1199,10 @@
   }
   function newPath(folder, original, taken) {
     var used = {}; inFolder(folder).forEach(function (p) { used[p] = 1; }); imgs.data.suggestions.forEach(function (s) { used[s.path] = 1; }); Object.keys(taken).forEach(function (p) { used[p] = 1; });
+    if (folder === 'hosting') {   // 50 slots, their links are baked into the world; a free one that already has a name goes last
+      var free = []; for (var s = 1; s <= 50; s++) if (!used['hosting/' + s + '.png']) free.push('hosting/' + s + '.png');
+      return free.filter(function (q) { return !(imgs.data.manifest[q] || {}).caption; })[0] || free[0] || null;
+    }
     var names = Object.keys(used).filter(function (p) { return folderOf(p) === folder; }).map(nameOf);
     if (names.length && names.every(function (n) { return /^\d+\.png$/.test(n); })) return folder + '/' + (names.reduce(function (m, n) { return Math.max(m, parseInt(n, 10) || 0); }, 0) + 1) + '.png';
     var base = String(original || '').replace(/\.[a-z0-9]{2,5}$/i, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9_-]+/g, '-').replace(/-{2,}/g, '-').replace(/^[-_]+|[-_]+$/g, '').slice(0, 60) || 'image';
@@ -1187,7 +1215,8 @@
     if (!window.ScuffedCrop) { toast('The cropper didn\'t load. Reload the app.', 'bad'); return; }
     var folder = replace ? folderOf(replace) : (imgs.folder === SUGG ? folders()[0] : imgs.folder);
     if (replace) files = files.slice(0, 1);
-    var taken = {}, paths = files.map(function (f) { var p = replace || newPath(folder, f.name, taken); taken[p] = 1; return p; });
+    var taken = {}, paths = files.map(function (f) { var p = replace || newPath(folder, f.name, taken); if (p) taken[p] = 1; return p; });
+    if (paths.indexOf(null) >= 0) { toast('All 50 group hosting slots are taken. Replace or delete a group first.', 'bad'); return; }
     var cur = replace ? imgs.data.manifest[replace] || {} : null;
     var sawSha = replace ? imgs.data.files[replace].sha : null;
     var longest = cur ? Math.max(cur.w || 512, cur.h || 512) : 512;

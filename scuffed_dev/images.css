@@ -127,6 +127,23 @@
 .im-card-meta strong { font-family: var(--font-family-heading); font-size: var(--font-size-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .im-card-meta span { color: var(--db-ink); font-size: 0.7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* names that go with a picture in the world (players, group hosting) */
+.im-words { display: flex; flex-direction: column; gap: 4px; padding: 0 var(--spacing-md) var(--spacing-md); min-width: 0; }
+.im-words-label { color: var(--db-ink); font-size: 0.68rem; font-weight: 600; }
+.im-words-input { flex: none; width: 100%; min-width: 0; padding: 7px 10px; font-size: var(--font-size-sm); }
+.im-words-label:not(:first-child) { margin-top: 4px; }
+.im-words-save { display: none; margin-top: 6px; }
+.im-words.is-dirty .im-words-save { display: inline-flex; justify-content: center; }
+
+/* a group hosting slot without a group */
+.im-card.is-slot { border-style: dashed; background: transparent; }
+.im-slot { align-content: center; gap: 4px; width: 100%; color: var(--db-ink); cursor: default; }
+button.im-slot { cursor: pointer; }
+button.im-slot:hover { color: var(--color-on-surface); background: color-mix(in srgb, var(--color-primary) 12%, transparent); }
+.im-slot-n { font-family: var(--font-family-heading); font-size: 2rem; font-weight: 800; opacity: 0.55; }
+.im-slot-t { font-size: 0.74rem; font-weight: 600; }
+.im-card.is-slot.is-target .im-thumb::after { content: "Drop to fill"; }
+
 .im-card-actions {
   position: absolute;
   top: 8px;

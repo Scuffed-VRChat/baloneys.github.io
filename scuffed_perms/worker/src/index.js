@@ -403,7 +403,9 @@ async function handleAnnouncementSave(request, env, who) {
 // GET  /images/log      -> { commits: [{ sha, date, message, branch }] }   the page's audit console
 // POST /images          <- { ops: [ { op: "put", path, data, sha|null, from }      new (sha null) or replace
 //                                 { op: "delete", path, sha }
-//                                 { op: "move", path, to, sha } ] }          (developers)
+//                                 { op: "move", path, to, sha }
+//                                 { op: "words", path, caption, vrchat: [..] } ] }   the name shown in the world
+//                                                                            (developers)
 //                       -> { commit, changes: [{ path, sha|null }] }   one commit for the whole batch
 // POST /images/suggest  <- { items: [{ path, sha|null, data, from }], note }  (admins and up)
 // POST /images/review   <- { id, action: "approve" | "reject" | "withdraw", reason, force }
@@ -416,7 +418,16 @@ async function handleAnnouncementSave(request, env, who) {
 // Paths are "<folder>/<name>.png" under IMAGES_DIR. The page converts every upload to a PNG whose longest side is
 // at most 512px before sending it; this checks the PNG header again, so nothing else gets in. Every op carries the
 // sha the page last saw, so two people replacing the same image can't overwrite each other silently.
-// manifest.json in the folder keeps who uploaded what, from which file, and when (shown on the page).
+// manifest.json in the folder keeps who uploaded what, from which file, and when (shown on the page), plus the names
+// shown in the world: caption (under the picture) and vrchat (the display names that light it up).
+//
+// world.json is what the Scuffed world reads. It is written with every save, never by hand:
+//   players  { "<file name without .png>": { name, vrchat: [..], v } }   the pictures on the walls
+//   hosting  { "1".."50": { name, v } }                                  only the slots that have a picture
+// v changes whenever the picture does, so the world downloads a picture only if it isn't the one it already has.
+// n is which of the picture's links to use, "<file>?n=0..3" (left out when 0). Every new picture moves on to the next
+// one, so neither the website's cache nor a world that is already running can hand out the picture that was there before.
+// The world's links are fixed when it is uploaded, so hosting has numbered slots and wall pictures keep their name.
 
 const IMAGES_DIR = "scuffed/images";
 const IMAGE_LEVEL = MODERATOR_LEVEL;      // look
@@ -427,6 +438,12 @@ const SUGGEST_FILE = "suggestions.json";
 const MAX_SUGGESTIONS = 200;
 const MAX_NOTE = 300;
 const IMAGE_MANIFEST = "manifest.json";
+const IMAGE_WORLD = "world.json";
+const HOSTING = "hosting";
+const HOSTING_SLOTS = 50;
+const PLAYERS = "players";
+const MAX_CAPTION = 48;
+const MAX_VRCHAT_NAMES = 6;
 const IMAGE_MAX_SIDE = 512;
 const IMAGE_MAX_BYTES = 3 * 1024 * 1024;
 const IMAGE_MAX_OPS = 24;
@@ -440,7 +457,64 @@ function imagePath(value) {
   if (parts.length !== 2 || !FOLDER_RE.test(parts[0]) || !FILE_RE.test(parts[1])) {
     throw new HttpError(400, `"${p.slice(0, 80)}" isn't a valid image path (folder/name.png, lowercase letters, numbers, - and _).`);
   }
+  if (parts[0] === HOSTING) {
+    const slot = /^([1-9]\d?)\.png$/.exec(parts[1]);
+    if (!slot || Number(slot[1]) > HOSTING_SLOTS) throw new HttpError(400, `Group hosting has slots 1 to ${HOSTING_SLOTS}, so "${parts[1]}" can't go there.`);
+  }
   return p;
+}
+
+// Names go on signs in the world: one line, and no < > because the text there understands tags.
+function oneLine(value, max) {
+  // eslint-disable-next-line no-control-regex
+  return String(value || "").replace(/[\u0000-\u001f\u007f<>]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+function words(op) {
+  const list = op && Array.isArray(op.vrchat) ? op.vrchat : [];
+  if (list.length > MAX_VRCHAT_NAMES) throw new HttpError(400, `At most ${MAX_VRCHAT_NAMES} VRChat names for one picture.`);
+  return { caption: oneLine(op && op.caption, MAX_CAPTION), vrchat: [...new Set(list.map((n) => oneLine(n, 64)).filter(Boolean))] };
+}
+
+const IMAGE_LINKS = 4;
+const nextLink = (old) => (old ? ((old.n || 0) + 1) % IMAGE_LINKS || undefined : undefined);
+
+// A new picture in a slot keeps what belongs to the slot: its name, who lights it up, and that it hangs in the world.
+function keepWords(old) {
+  const { caption, vrchat, wall } = old || {};
+  return { caption, vrchat, wall, n: nextLink(old) };
+}
+
+// A hosting slot that is emptied remembers which link it was on, for the next picture in it. Also when that was link 0:
+// without an entry the next group would get link 0 again, and running worlds would show it with the old group's logo.
+function forget(manifest, path) {
+  if (path.startsWith(`${HOSTING}/`)) manifest.files[path] = { n: (manifest.files[path] && manifest.files[path].n) || 0 };
+  else delete manifest.files[path];
+}
+
+// What a "words" change would overwrite that the page hadn't seen, or "" when it's fine. The page sends which fields were
+// edited, what they said before, and (hosting: the name belongs to that group) which picture was there.
+function wordsClash(c, entry, now) {
+  const old = entry || {};
+  if (c.seen !== undefined && c.path.startsWith(`${HOSTING}/`) && c.seen !== now) return "the group in it";
+  if (!c.was) return "";
+  if (c.edits.includes("caption") && c.was.caption !== (old.caption || "")) return "its name";
+  if (c.edits.includes("vrchat") && c.was.vrchat.join("\n") !== (old.vrchat || []).join("\n")) return "who lights it up";
+  return "";
+}
+
+// manifest.json and world.json for a commit. shas = { path: sha } as they are after it.
+function indexFiles(manifest, shas) {
+  const files = Object.fromEntries(Object.keys(manifest.files).sort(byteOrder).map((k) => [k, manifest.files[k]]));
+  const world = { about: "Read by the Scuffed world. Written by the scuffed-perms Worker; edit names on kanaris-beans.com/scuffed_dev/images/.", players: {}, hosting: {} };
+  const entry = (path) => ({ name: (files[path] && files[path].caption) || "", v: shas[path].slice(0, 12), n: (files[path] && files[path].n) || undefined });
+  for (const path of Object.keys(shas).sort(byteOrder)) {
+    const [folder, file] = path.split("/");
+    if (folder === PLAYERS && file) world.players[file.replace(/\.png$/, "")] = { ...entry(path), vrchat: (files[path] && files[path].vrchat) || [] };
+  }
+  for (let i = 1; i <= HOSTING_SLOTS; i++) if (shas[`${HOSTING}/${i}.png`]) world.hosting[i] = entry(`${HOSTING}/${i}.png`);
+  const blob = (name, value) => ({ path: `${IMAGES_DIR}/${name}`, mode: "100644", type: "blob", content: JSON.stringify(value, null, 1) + "\n" });
+  return [blob(IMAGE_MANIFEST, { ...manifest, files }), blob(IMAGE_WORLD, world)];
 }
 
 // Width and height from a base64 PNG, or an error if it isn't one. Only the first 24 bytes are decoded.
@@ -460,6 +534,8 @@ async function imageFiles(gh, commit) {
   const tree = await gh.call(`/git/trees/${dir.sha}?recursive=1`);
   return (tree.tree || []).filter((t) => t.type === "blob").map((t) => ({ path: t.path, sha: t.sha, size: t.size || 0 }));
 }
+
+function pngShas(files) { return Object.fromEntries(files.filter((f) => f.path.endsWith(".png")).map((f) => [f.path, f.sha])); }
 
 async function readManifest(gh, commit) {
   const text = await gh.file(`${IMAGES_DIR}/${IMAGE_MANIFEST}`, commit);
@@ -505,7 +581,7 @@ async function handleImagesGet(env) {
   const head = await gh.head();
   const [files, manifest, sugg] = await Promise.all([imageFiles(gh, head), readManifest(gh, head), readSuggestions(gh)]);
   return {
-    head, canSave: true, files: files.filter((f) => f.path !== IMAGE_MANIFEST), manifest: manifest.files,
+    head, canSave: true, files: files.filter((f) => f.path.endsWith(".png")), manifest: manifest.files,
     suggestions: sugg.list, suggestHead: sugg.head,
   };
 }
@@ -601,12 +677,9 @@ async function handleImagesReview(request, env, who) {
         throw e;
       }
       const at = new Date().toISOString();
-      manifest.files[s.path] = { w: s.w, h: s.h, from: s.from, by: s.by, approvedBy: who.actor, at, note: s.note };
-      const sorted = Object.fromEntries(Object.keys(manifest.files).sort(byteOrder).map((k) => [k, manifest.files[k]]));
-      const tree = [
-        { path: `${IMAGES_DIR}/${s.path}`, mode: "100644", type: "blob", sha: s.blob },
-        { path: `${IMAGES_DIR}/${IMAGE_MANIFEST}`, mode: "100644", type: "blob", content: JSON.stringify({ ...manifest, files: sorted }, null, 1) + "\n" },
-      ];
+      manifest.files[s.path] = { w: s.w, h: s.h, from: s.from, by: s.by, approvedBy: who.actor, at, note: s.note, ...keepWords(manifest.files[s.path]) };
+      const shas = { ...pngShas(files), [s.path]: s.blob };
+      const tree = [{ path: `${IMAGES_DIR}/${s.path}`, mode: "100644", type: "blob", sha: s.blob }, ...indexFiles(manifest, shas)];
       const message = `Scuffed images: approve ${now ? "replacement" : "new image"}\n\n${now ? "~" : "+"} ${s.path}  (${s.from ? `from ${s.from}, ` : ""}suggested by ${s.by})\n\nApproved by ${who.actor}; suggested by ${s.by} from kanaris-beans.com/scuffed_dev/images/`;
       try { commit = await gh.commit(head, tree, message); live = await liveFiles(tree); break; } catch (err) {
         if (err.github === 422 && attempt < SAVE_RETRIES) { await backoff(attempt); continue; }
@@ -659,6 +732,10 @@ async function handleImagesSave(request, env, who) {
       touched.add(c.to);
     } else if (op === "delete") {
       if (!c.sha) throw new HttpError(400, `${path}: delete needs the image's sha.`);
+    } else if (op === "words") {
+      Object.assign(c, words(o), { edits: ["caption", "vrchat"], was: o.was ? words(o.was) : null, seen: "sha" in o ? c.sha : undefined });
+      if (Array.isArray(o.edits)) c.edits = c.edits.filter((k) => o.edits.includes(k));
+      if (!c.edits.length) throw new HttpError(400, `${path}: nothing to rename.`);
     } else {
       throw new HttpError(400, `Unknown change "${op}".`);
     }
@@ -681,6 +758,11 @@ async function handleImagesSave(request, env, who) {
     const clashes = [];
     for (const c of clean) {
       const now = current[c.path] || null;
+      if ((c.op === "delete" || c.op === "move") && manifest.files[c.path] && manifest.files[c.path].wall) {
+        throw new HttpError(400, `${c.path} hangs on a wall in the world under this name. Replace the picture or change the name under it instead.`);
+      }
+      if (c.op === "words" && !now && !c.path.startsWith(`${HOSTING}/`)) clashes.push(`${c.path} (it was deleted)`);
+      else if (c.op === "words") { const what = wordsClash(c, manifest.files[c.path], now); if (what) clashes.push(`${c.path} (${what})`); }
       if (c.op === "put" && c.sha !== now) clashes.push(now ? `${c.path} (it already exists or changed)` : `${c.path} (it was deleted)`);
       if ((c.op === "delete" || c.op === "move") && c.sha !== now) clashes.push(c.path);
       if (c.op === "move" && current[c.to]) clashes.push(`${c.to} (already taken)`);
@@ -691,38 +773,49 @@ async function handleImagesSave(request, env, who) {
     const tree = [];
     const lines = [];
     const changes = [];
-    const counts = { put: 0, rep: 0, del: 0, mov: 0 };
+    const counts = { put: 0, rep: 0, del: 0, mov: 0, wor: 0 };
+    const shas = pngShas(files);
     for (const c of clean) {
       const full = `${IMAGES_DIR}/${c.path}`;
       if (c.op === "put") {
         tree.push({ path: full, mode: "100644", type: "blob", sha: blobs[c.path] });
-        manifest.files[c.path] = { w: c.w, h: c.h, from: c.from || undefined, by: who.actor, at };
+        manifest.files[c.path] = { w: c.w, h: c.h, from: c.from || undefined, by: who.actor, at, ...keepWords(manifest.files[c.path]) };
+        shas[c.path] = blobs[c.path];
         changes.push({ path: c.path, sha: blobs[c.path] });
         if (c.sha) { counts.rep++; lines.push(`~ ${c.path}${c.from ? `  (from ${c.from})` : ""}`); }
         else { counts.put++; lines.push(`+ ${c.path}${c.from ? `  (from ${c.from})` : ""}`); }
       } else if (c.op === "delete") {
         tree.push({ path: full, mode: "100644", type: "blob", sha: null });
-        delete manifest.files[c.path];
+        forget(manifest, c.path);
+        delete shas[c.path];
         changes.push({ path: c.path, sha: null });
         counts.del++; lines.push(`- ${c.path}`);
+      } else if (c.op === "words") {
+        const entry = { ...(manifest.files[c.path] || {}) };
+        if (c.edits.includes("caption")) { if (c.caption) entry.caption = c.caption; else delete entry.caption; }
+        if (c.edits.includes("vrchat")) { if (c.vrchat.length) entry.vrchat = c.vrchat; else delete entry.vrchat; }
+        if (Object.keys(entry).length) manifest.files[c.path] = entry; else delete manifest.files[c.path];
+        counts.wor++; lines.push(`~ ${c.path}  name: ${entry.caption || "(blank)"}${entry.vrchat ? `, lights up for ${entry.vrchat.join(", ")}` : ""}`);
       } else {
         tree.push({ path: `${IMAGES_DIR}/${c.to}`, mode: "100644", type: "blob", sha: c.sha });
         tree.push({ path: full, mode: "100644", type: "blob", sha: null });
-        manifest.files[c.to] = Object.assign({}, manifest.files[c.path] || {}, { by: who.actor, at });
-        delete manifest.files[c.path];
+        manifest.files[c.to] = Object.assign({}, manifest.files[c.path] || {}, { by: who.actor, at, n: nextLink(manifest.files[c.to]) });
+        forget(manifest, c.path);
+        delete shas[c.path];
+        shas[c.to] = c.sha;
         changes.push({ path: c.path, sha: null }, { path: c.to, sha: c.sha });
         counts.mov++; lines.push(`> ${c.path} -> ${c.to}`);
       }
     }
-    const sorted = Object.fromEntries(Object.keys(manifest.files).sort(byteOrder).map((k) => [k, manifest.files[k]]));
-    tree.push({ path: `${IMAGES_DIR}/${IMAGE_MANIFEST}`, mode: "100644", type: "blob", content: JSON.stringify({ ...manifest, files: sorted }, null, 1) + "\n" });
+    tree.push(...indexFiles(manifest, shas));
 
-    const words = [];
-    if (counts.put) words.push(`add ${counts.put}`);
-    if (counts.rep) words.push(`replace ${counts.rep}`);
-    if (counts.mov) words.push(`rename ${counts.mov}`);
-    if (counts.del) words.push(`delete ${counts.del}`);
-    const message = `Scuffed images: ${words.join(", ")}\n\n${lines.join("\n")}\n\nSaved by ${who.actor} from kanaris-beans.com/scuffed_dev/images/`;
+    const did = [];
+    if (counts.put) did.push(`add ${counts.put}`);
+    if (counts.rep) did.push(`replace ${counts.rep}`);
+    if (counts.mov) did.push(`rename ${counts.mov}`);
+    if (counts.del) did.push(`delete ${counts.del}`);
+    if (counts.wor) did.push(`name ${counts.wor}`);
+    const message = `Scuffed images: ${did.join(", ")}\n\n${lines.join("\n")}\n\nSaved by ${who.actor} from kanaris-beans.com/scuffed_dev/images/`;
     try {
       const commit = await gh.commit(head, tree, message);
       return { commit, changes, live: await liveFiles(tree) };

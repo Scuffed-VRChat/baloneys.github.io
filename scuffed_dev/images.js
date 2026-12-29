@@ -12,6 +12,11 @@
 // big photo never looks like a frozen page. The scuffed-perms Worker checks levels and PNGs again and commits:
 // direct changes to main, suggestions to a separate branch GitHub Pages doesn't serve.
 //
+// Two folders are signs in the world, so their pictures have names (saved in manifest.json, and the Worker writes
+// world.json for the world):
+//   players  the name under the picture, and which VRChat players light it up when they are in the world
+//   hosting  50 numbered slots for groups. A slot is live as soon as it has a picture; free slots are blank there.
+//
 // The console on the right is the audit log: every commit for the folder and for suggestions (who, when, what),
 // plus what this tab is doing. Signing in and the staff gate come from /scuffed_dev/core.js; the Worker is the lock.
 (function () {
@@ -37,12 +42,14 @@
   // Folders the world already uses, in this order; any other folder shows after them.
   var KNOWN = {
     posters: { label: 'Posters', shape: 'a4p', note: 'A4 poster slots, numbered. The cropper starts on A4 portrait here.' },
-    players: { label: 'Players', note: 'Player and premium member photos.' },
+    players: { label: 'Players', note: 'Player and premium member photos. The name is the sign under the picture in the world.' },
+    hosting: { label: 'Group hosting', note: '50 slots for the hosting board. A slot with a picture is live; the world never downloads the others.' },
     scuffed: { label: 'Scuffed', note: 'Scuffed’s own pictures and logos.' },
     events: { label: 'Events', note: 'Event and partner group logos.' },
     ads: { label: 'Ads', note: 'Advertisement boards and wall art.' }
   };
   var ORDER = Object.keys(KNOWN);
+  var HOSTING = 'hosting', HOSTING_SLOTS = 50, PLAYERS = 'players';
   var STAGES = {   // how far along a file is at each stage (the overall bar averages these)
     queued: [0, 'Waiting'], reading: [0.08, 'Reading'], decoded: [0.35, 'Resizing'], resized: [0.6, 'Encoding PNG'],
     converted: [0.82, 'Converted'], ready: [0.85, 'Ready to send'], uploading: [0.92, 'Uploading'],
@@ -116,9 +123,15 @@
     S.suggestions.forEach(function (s) { set[folderOf(s.path)] = true; });
     S.localFolders.forEach(function (f) { set[f] = true; });
     var extra = Object.keys(set).filter(function (f) { return !KNOWN[f]; }).sort(natural);
-    return ORDER.filter(function (f) { return set[f]; }).concat(extra);
+    return ORDER.filter(function (f) { return set[f] || f === HOSTING; }).concat(extra);
   }
   function inFolder(f) { return Object.keys(S.files).filter(function (p) { return folderOf(p) === f; }).sort(function (a, b) { return natural(nameOf(a), nameOf(b)); }); }
+  function slotPath(i) { return HOSTING + '/' + i + '.png'; }
+  function slotOf(p) { return folderOf(p) === HOSTING ? parseInt(nameOf(p), 10) || 0 : 0; }
+  function hasWords(p) { return folderOf(p) === PLAYERS || folderOf(p) === HOSTING; }
+  // Its link is baked into the world, so it can be replaced but not renamed or deleted.
+  function onWall(p) { return !!(S.manifest[p] && S.manifest[p].wall); }
+  function displayName(p) { var m = S.manifest[p] || {}; return slotOf(p) ? 'Slot ' + slotOf(p) : nameOf(p); }
   function suggFor(p) { return S.suggestions.filter(function (s) { return s.path === p; }); }
   /* ---------- pictures: cached by content hash ---------- */
   // A picture's git blob sha only changes when its bytes do, so the sha is the verifiable change. Each picture is
@@ -534,7 +547,7 @@
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-selected', String(f === S.folder));
     b.appendChild(el('span', null, label(f)));
-    b.appendChild(el('span', 'im-folder-n', String(n)));
+    b.appendChild(el('span', 'im-folder-n', f === HOSTING ? n + ' / ' + HOSTING_SLOTS : String(n)));
     b.addEventListener('click', function () { if (f === SUGG) S.suggFilter = null; pickFolder(f); });
     return b;
   }
@@ -607,7 +620,7 @@
     th.addEventListener('click', function () { openDialog(p); });
     c.appendChild(th);
 
-    if (canEdit()) {
+    if (canEdit() && !onWall(p)) {
       var pick = el('label', 'im-pick');
       pick.title = 'Select';
       var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!S.selected[p];
@@ -628,15 +641,120 @@
     }
 
     var info = el('div', 'im-card-meta');
-    info.appendChild(el('strong', null, f.name));
-    info.appendChild(el('span', null, (meta.w ? meta.w + '×' + meta.h + ' · ' : '') + kb(f.size)));
+    info.appendChild(el('strong', null, displayName(p)));
+    info.appendChild(el('span', null, (meta.w ? meta.w + '×' + meta.h + ' · ' : '') + kb(f.size) + (onWall(p) ? ' · on a wall' : '')));
     c.appendChild(info);
+    if (hasWords(p)) c.appendChild(wordsBox(p));
 
     var acts = el('div', 'im-card-actions');
     if (canAdd()) acts.appendChild(iconBtn(canEdit() ? 'Replace' : 'Suggest a replacement', 'M4 4v6h6M20 20v-6h-6M5.6 15A7 7 0 0 0 18.9 15.4M18.4 9A7 7 0 0 0 5.1 8.6', function () { pickFile(p); }));
     acts.appendChild(iconBtn('Copy world URL', 'M9 9h10v10H9zM5 15V5h10', function () { copy(worldUrl(p)); }));
-    if (canEdit()) acts.appendChild(iconBtn('Delete', 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3', function () { removePaths([p]); }, 'im-danger-text'));
+    if (canEdit() && !onWall(p)) acts.appendChild(iconBtn('Delete', 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3', function () { removePaths([p]); }, 'im-danger-text'));
     c.appendChild(acts);
+    return c;
+  }
+
+  // Names as the server stores them (signs in the world are one line, without < >).
+  function oneLine(v) { return String(v || '').replace(/[\u0000-\u001f\u007f<>]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function nameList(v) { return String(v || '').split(',').map(oneLine).filter(function (s, i, all) { return s && all.indexOf(s) === i; }); }
+  function sameWords(key, a, b) { return key === 'v' ? nameList(a).join('\n') === nameList(b).join('\n') : oneLine(a) === oneLine(b); }
+  var ownWords = {};   // path -> what this page saved last, so a second save right behind it isn't taken for someone else's
+
+  // The words that go with a picture in the world. Saved with Enter or the button, never while you are still typing.
+  function wordsBox(p) {
+    var m = S.manifest[p] || {}, slot = slotOf(p);
+    var base = { sha: S.files[p] ? S.files[p].sha : null, caption: m.caption || '', vrchat: (m.vrchat || []).slice() };
+    var box = el(canEdit() ? 'form' : 'div', 'im-words');
+    var id = 'w-' + p.replace(/[^a-z0-9]+/g, '-');
+    function field(key, labelText, value, hint, max) {
+      var l = el('label', 'im-words-label', labelText);
+      l.htmlFor = id + key;
+      var i = el('input', 'perms-input im-words-input');
+      i.id = id + key; i.defaultValue = value; i.value = value; i.maxLength = max; i.setAttribute('data-words', key); i.placeholder = hint; i.autocomplete = 'off'; i.spellcheck = false;
+      i.readOnly = !canEdit();
+      i.addEventListener('input', function () { box.classList.add('is-dirty'); });
+      i.addEventListener('paste', function (e) { e.stopPropagation(); });
+      box.appendChild(l); box.appendChild(i);
+      return i;
+    }
+    var name = field('n', slot ? 'Group name' : 'Name under the picture', m.caption || '', canEdit() ? (slot ? 'Blank until you name it' : 'Blank: the sign keeps its old name') : 'No name yet', 48);
+    var who = slot ? null : field('v', 'Lights up for', (m.vrchat || []).join(', '), 'VRChat display names, with commas', 400);
+    if (who) who.title = 'The sign lights up while one of these players is in the world. Write each name exactly as VRChat shows it.';
+    if (canEdit()) {
+      var b = el('button', 'btn btn-sm btn-primary im-words-save', 'Save name');
+      b.type = 'submit';
+      box.appendChild(b);
+      box.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var caption = oneLine(name.value);
+        var vrchat = who ? nameList(who.value) : [];
+        if (vrchat.length > 6) { log('bad', 'At most 6 VRChat names for one picture.'); return; }
+        var edits = [];
+        if (!sameWords('n', caption, base.caption)) edits.push('caption');
+        if (who && !sameWords('v', vrchat.join(','), base.vrchat.join(','))) edits.push('vrchat');
+        if (!edits.length) { box.classList.remove('is-dirty'); return; }
+        b.disabled = true;
+        // Only what was edited is changed, and only if it still says what it said when you started (the server checks).
+        save(function () {
+          var cur = S.manifest[p] || {}, own = ownWords[p], c = cur.caption || '', v = cur.vrchat || [];
+          return [{
+            op: 'words', path: p, sha: base.sha, edits: edits,
+            caption: edits.indexOf('caption') >= 0 ? caption : c, vrchat: edits.indexOf('vrchat') >= 0 ? vrchat : v,
+            was: {
+              caption: own && own.caption === c ? c : base.caption,
+              vrchat: own && own.vrchat.join('\n') === v.join('\n') ? v : base.vrchat
+            }
+          }];
+        }, 'Naming ' + (slot ? 'slot ' + slot : p) + (caption ? ' “' + caption + '”' : ' (blank)'))
+          .then(function (ok) { b.disabled = false; if (ok) box.classList.remove('is-dirty'); });
+      });
+    }
+    return box;
+  }
+
+  // A card is rebuilt while its name is being typed (you added the picture, someone saved something): keep the typing.
+  function keepTyping(p, from, to) {
+    var box = to.querySelector('form.im-words'), kept = false;
+    if (!box) return;
+    Array.prototype.forEach.call(from.querySelectorAll('form.im-words input'), function (a) {
+      var key = a.getAttribute('data-words'), b = box.querySelector('input[data-words="' + key + '"]');
+      if (!b || sameWords(key, a.value, a.defaultValue) || sameWords(key, a.value, b.defaultValue)) return;
+      var own = ownWords[p], mineToo = own && sameWords(key, key === 'v' ? own.vrchat.join(',') : own.caption, b.defaultValue);
+      if (!mineToo && !sameWords(key, a.defaultValue, b.defaultValue)) log('bad', p + ': someone else changed this name to “' + (b.defaultValue || '(blank)') + '” while you were typing. Yours isn\'t saved yet.');
+      b.value = a.value;
+      kept = true;
+    });
+    if (!kept) return;
+    box.classList.add('is-dirty');
+    if (slotOf(p) && to.getAttribute('data-slot') === null && from.getAttribute('data-slot') !== null) log('info', 'Slot ' + slotOf(p) + ' has its picture. The name you typed isn\'t saved yet: press Save name.');
+  }
+
+  // A hosting slot without a picture: click it or drop a picture on it to fill it.
+  function slotCard(i) {
+    var p = slotPath(i), c = el('article', 'im-card is-slot');
+    c.setAttribute('data-path', p);
+    c.setAttribute('data-slot', String(i));
+    var th = el(canAdd() ? 'button' : 'div', 'im-thumb im-slot');
+    if (canAdd()) {
+      th.type = 'button';
+      th.title = (canEdit() ? 'Add a picture to slot ' : 'Suggest a picture for slot ') + i;
+      th.addEventListener('click', function () { pickFile(p); });
+    }
+    th.appendChild(el('span', 'im-slot-n', String(i)));
+    th.appendChild(el('span', 'im-slot-t', canAdd() ? (canEdit() ? 'Add a picture' : 'Suggest a picture') : 'Free'));
+    c.appendChild(th);
+    var waiting = suggFor(p).length;
+    if (waiting) {
+      var sb = el('button', 'im-badge-sugg', plural(waiting, 'suggestion'));
+      sb.type = 'button';
+      sb.addEventListener('click', function (e) { e.stopPropagation(); S.suggFilter = p; pickFolder(SUGG); });
+      c.appendChild(sb);
+    }
+    var info = el('div', 'im-card-meta');
+    info.appendChild(el('strong', null, 'Slot ' + i));
+    info.appendChild(el('span', null, 'Free · not in the world yet'));
+    c.appendChild(info);
+    c.appendChild(wordsBox(p));
     return c;
   }
 
@@ -772,8 +890,13 @@
     return [f.sha, f.size, JSON.stringify(S.manifest[p] || {}), !!S.selected[p], suggFor(p).length, SD.level()].join('|');
   }
   function cardFor(p) {
-    var k = cardKey(p), c = cardCache[p];
-    if (!c || c.key !== k) { c = cardCache[p] = { key: k, el: card(p) }; }
+    var there = !!S.files[p];
+    var k = there ? cardKey(p) : ['free', JSON.stringify(S.manifest[p] || {}), suggFor(p).length, SD.level()].join('|'), c = cardCache[p];
+    if (!c || c.key !== k) {
+      var was = c && c.el;
+      c = cardCache[p] = { key: k, el: there ? card(p) : slotCard(slotOf(p)) };
+      if (was) keepTyping(p, was, c.el);
+    }
     return c.el;
   }
   function fresh(el, id) {
@@ -783,23 +906,35 @@
     return el;
   }
 
+  // Emptying the grid takes the focus out of a name field: put it back where it was.
   function renderGrid() {
-    var grid = $('imGrid');
+    var grid = $('imGrid'), at = document.activeElement;
+    var typing = at && at.id && grid.contains(at) && at.getAttribute('data-words') ? { id: at.id, a: at.selectionStart, b: at.selectionEnd } : null;
+    fillGrid(grid);
+    var again = typing && $(typing.id);
+    if (!again) return;
+    again.focus({ preventScroll: true });
+    again.setSelectionRange(typing.a, typing.b);
+  }
+
+  function fillGrid(grid) {
     grid.textContent = '';
     grid.classList.remove('is-sugg');
-    Object.keys(cardCache).forEach(function (p) { if (!S.files[p]) delete cardCache[p]; });
+    Object.keys(cardCache).forEach(function (p) { if (!S.files[p] && !slotOf(p)) delete cardCache[p]; });
     if (S.folder === SUGG) return renderSuggestions(grid);
     var q = S.search.trim().toLowerCase();
-    var list = inFolder(S.folder).filter(function (p) {
+    var all = inFolder(S.folder);
+    if (S.folder === HOSTING) { all = []; for (var i = 1; i <= HOSTING_SLOTS; i++) all.push(slotPath(i)); }
+    var list = all.filter(function (p) {
       if (!q) return true;
       var m = S.manifest[p] || {};
-      return (nameOf(p) + ' ' + (m.from || '') + ' ' + (m.source || '')).toLowerCase().indexOf(q) >= 0;
+      return (displayName(p) + ' ' + nameOf(p) + ' ' + (m.caption || '') + ' ' + (m.vrchat || []).join(' ') + ' ' + (m.from || '') + ' ' + (m.source || '')).toLowerCase().indexOf(q) >= 0;
     });
     var pend = S.pending.filter(function (it) { return it.folder === S.folder; });
     var replacing = {};
-    pend.forEach(function (it) { if (it.replaceSha && it.mode === 'save') replacing[it.path] = it; });
-    list.forEach(function (p) { grid.appendChild(replacing[p] ? pendingCard(replacing[p]) : fresh(cardFor(p), 'card:' + p + ':' + S.files[p].sha)); });
-    pend.forEach(function (it) { if (!replacing[it.path] || !S.files[it.path]) grid.appendChild(pendingCard(it)); });
+    pend.forEach(function (it) { if ((it.replaceSha || slotOf(it.path)) && it.mode === 'save') replacing[it.path] = it; });
+    list.forEach(function (p) { grid.appendChild(replacing[p] ? pendingCard(replacing[p]) : fresh(cardFor(p), 'card:' + p + ':' + (S.files[p] ? S.files[p].sha : 'free'))); });
+    pend.forEach(function (it) { if (!replacing[it.path] || (!S.files[it.path] && list.indexOf(it.path) < 0)) grid.appendChild(pendingCard(it)); });
     show('imEmpty', !grid.childNodes.length);
     $('imEmpty').querySelector('strong').textContent = q ? 'No images match “' + S.search.trim() + '”' : 'This folder is empty';
     $('imEmpty').querySelector('span').textContent = canAdd() ? 'Drop images here, or press ' + (canEdit() ? 'Upload.' : 'Suggest images.') : 'Nothing here yet.';
@@ -829,7 +964,7 @@
     if (!f) return;
     dlgPath = p;
     var m = S.manifest[p] || {};
-    $('imDlgTitle').textContent = f.name;
+    $('imDlgTitle').textContent = displayName(p);
     setPic($('imDlgImg'), f.sha, rawFor(p));
     $('imDlgImg').alt = f.name;
     $('imDlgUrl').value = worldUrl(p);
@@ -839,14 +974,16 @@
     dl.textContent = '';
     function fact(k, v) { if (!v) return; dl.appendChild(el('dt', null, k)); dl.appendChild(el('dd', null, v)); }
     fact('Folder', label(f.folder));
+    fact('Name in the world', m.caption);
+    fact('Lights up for', (m.vrchat || []).join(', '));
     fact('Size', (m.w ? m.w + ' × ' + m.h + ' px · ' : '') + kb(f.size));
     fact(m.approvedBy ? 'Suggested' : 'Uploaded', m.by ? m.by + (m.at ? ' · ' + SD.fullDate(m.at) : '') : '');
     fact('Approved by', m.approvedBy);
     fact('From', m.placeholder ? 'Placeholder poster' : m.from);
     fact('Note', m.note);
     fact('Unity source', m.source);
-    show('imDlgRenameRow', canEdit());
-    show('imDlgDelete', canEdit());
+    show('imDlgRenameRow', canEdit() && !onWall(p) && !slotOf(p));
+    show('imDlgDelete', canEdit() && !onWall(p));
     show('imDlgReplace', canAdd());
     $('imDlgReplace').textContent = canEdit() ? 'Replace…' : 'Suggest a replacement…';
     show('imDlgCrop', canAdd());
@@ -959,7 +1096,7 @@
   function hasFiles(e) { var t = e.dataTransfer && e.dataTransfer.types; return !!t && Array.prototype.indexOf.call(t, 'Files') >= 0; }
 
   var replaceTarget = null;
-  function pickFile(target) {
+  function pickFile(target) {   // a picture to replace, or a free slot to fill
     if (!canAdd()) return;
     replaceTarget = target || null;
     var inp = $('imFile');
@@ -975,6 +1112,15 @@
     inFolder(folder).forEach(function (p) { used[p] = true; });
     S.suggestions.forEach(function (s) { if (folderOf(s.path) === folder) used[s.path] = true; });
     Object.keys(taken).forEach(function (p) { if (folderOf(p) === folder) used[p] = true; });
+    if (folder === HOSTING) {   // the first free slot, or nothing when all are taken
+      var named = null;         // one that already has a name is kept for that group for as long as possible
+      for (var s = 1; s <= HOSTING_SLOTS; s++) {
+        if (used[slotPath(s)]) continue;
+        if (!(S.manifest[slotPath(s)] || {}).caption) return slotPath(s);
+        named = named || slotPath(s);
+      }
+      return named;
+    }
     var names = Object.keys(used).map(nameOf);
     var numbered = names.length > 0 && names.every(function (n) { return /^\d+\.png$/.test(n); });
     if (numbered || !names.length && /^\d+$/.test(slug(original))) {
@@ -1002,7 +1148,12 @@
     // names first, so the cropper can say where each picture goes; names held by other crop windows count as taken
     var taken = Object.assign({}, reserved);
     S.pending.forEach(function (it) { if (it.state !== 'failed' && it.state !== 'cancelled') taken[it.path] = true; });
-    var paths = files.map(function (file) { var p = opts.replace || newName(folder, file.name, taken); taken[p] = true; return p; });
+    var paths = files.map(function (file, i) { var p = opts.replace || (opts.slot && !i ? opts.slot : newName(folder, file.name, taken)); if (p) taken[p] = true; return p; });
+    if (paths.some(function (p) { return !p; })) {
+      log('bad', 'All ' + HOSTING_SLOTS + ' group hosting slots are taken. Delete a group first, or drop the picture onto the one it replaces.');
+      files = files.filter(function (f, i) { return paths[i]; }); paths = paths.filter(Boolean);
+      if (!files.length) return;
+    }
     if (!opts.replace) paths.forEach(function (p) { reserved[p] = true; });
     var cur = opts.replace ? S.manifest[opts.replace] || {} : null;
     // the version you're replacing is the one you saw when you started, not whatever is there when the cropper
@@ -1031,7 +1182,7 @@
       if (opts.replace && !S.files[opts.replace]) { log('bad', opts.replace + ' was deleted while you were cropping, so nothing was sent.'); return; }
       var chosen = res.items.map(function (r) {
         var i = files.indexOf(r.file);
-        return { id: ++seq, file: r.file, folder: folder, path: paths[i], name: nameOf(paths[i]), replaceSha: sawSha, state: 'queued', opts: r.opts, mode: mode };
+        return { id: ++seq, file: r.file, folder: folder, path: paths[i], name: nameOf(paths[i]), replaceSha: sawSha, slot: !!opts.slot && i === 0, state: 'queued', opts: r.opts, mode: mode };
       });
       // hold the names straight away, even if the batch has to wait its turn
       S.pending = S.pending.filter(function (it) { return it.state !== 'failed' && it.state !== 'cancelled'; }).concat(chosen);
@@ -1171,7 +1322,7 @@
           newHead('main', res.commit);
           (res.changes || []).forEach(function (c) { applyChange(c, batch); });
           batch.forEach(function (it) {
-            S.manifest[it.path] = { w: it.w, h: it.h, from: it.file.name, by: myName() || 'you', at: new Date().toISOString() };
+            S.manifest[it.path] = Object.assign({ w: it.w, h: it.h, from: it.file.name, by: myName() || 'you', at: new Date().toISOString() }, keepWords(it.path));
             setState(it, 'saved');
           });
           S.pending = S.pending.filter(function (it) { return batch.indexOf(it) < 0; });
@@ -1188,7 +1339,10 @@
                 if (it.replaceSha) { fail(it, 'Someone changed this image first. Check it, then replace it again.'); return; }
                 var taken = {};
                 S.pending.forEach(function (q) { if (q !== it) taken[q.path] = true; });
-                it.path = newName(it.folder, it.file.name, taken);
+                if (it.slot && S.files[it.path]) { fail(it, 'Someone else filled ' + it.path + ' first. Pick another slot.'); return; }
+                var free = it.slot ? it.path : newName(it.folder, it.file.name, taken);
+                if (!free) { fail(it, 'All ' + HOSTING_SLOTS + ' group hosting slots are taken now, so this was not saved.'); return; }
+                it.path = free;
                 it.name = nameOf(it.path);
                 again.push(it);
               });
@@ -1287,6 +1441,9 @@
       }, Promise.resolve());
   }
 
+  // What belongs to the slot stays when its picture changes (the Worker does the same).
+  function keepWords(p) { var m = S.manifest[p] || {}; return { caption: m.caption, vrchat: m.vrchat, wall: m.wall }; }
+
   function applyChange(c, batch) {
     if (!c.sha) { delete S.files[c.path]; delete S.manifest[c.path]; delete mine[c.path]; return; }
     mine[c.path] = c.sha;
@@ -1338,7 +1495,7 @@
           var old = S.files[s.path];
           S.files[s.path] = { path: s.path, folder: folderOf(s.path), name: nameOf(s.path), sha: res.sha, size: old ? old.size : 0 };
           // same blob as the suggestion, so its cached picture is already the right one
-          S.manifest[s.path] = { w: s.w, h: s.h, from: s.from, by: s.by, approvedBy: myName(), at: new Date().toISOString(), note: s.note };
+          S.manifest[s.path] = Object.assign({ w: s.w, h: s.h, from: s.from, by: s.by, approvedBy: myName(), at: new Date().toISOString(), note: s.note }, keepWords(s.path));
         }
         log('good', { approve: 'Approved: ' + s.path + ' is on the site now.', reject: 'Rejected the suggestion for ' + s.path + '.', withdraw: 'Withdrew your suggestion for ' + s.path + '.' }[action]);
         if (action === 'approve') watchDeploy(res, 'Approved ' + s.path);
@@ -1383,6 +1540,11 @@
           }
         });
         (res.changes || []).forEach(function (c) { if (!c.sha) applyChange(c); });
+        ops.forEach(function (o) {
+          if (o.op !== 'words') return;
+          S.manifest[o.path] = Object.assign({}, S.manifest[o.path], { caption: o.caption || undefined, vrchat: o.vrchat.length ? o.vrchat : undefined });
+          ownWords[o.path] = { caption: o.caption, vrchat: o.vrchat };
+        });
         ops.forEach(function (o) { delete S.selected[o.path]; });
         log('good', what + ': done.');
         watchDeploy(res, what);
@@ -1414,9 +1576,9 @@
 
   function removePaths(paths) {
     if (!canEdit()) return;
-    paths = paths.filter(function (p) { return S.files[p]; });
+    paths = paths.filter(function (p) { return S.files[p] && !onWall(p); });
     if (!paths.length) return;
-    var msg = paths.length === 1 ? 'Delete ' + paths[0] + '?' : 'Delete ' + paths.length + ' images?';
+    var msg = paths.length === 1 ? 'Delete ' + (slotOf(paths[0]) ? 'the group in slot ' + slotOf(paths[0]) : paths[0]) + '?' : 'Delete ' + paths.length + ' images?';
     if (!window.confirm(msg + '\n\nThe world stops finding ' + (paths.length === 1 ? 'it' : 'them') + ' at the old address. Old versions stay in the site\'s history on GitHub.')) return;
     var expected = {};
     paths.forEach(function (p) { expected[p] = S.files[p].sha; });
@@ -1453,7 +1615,7 @@
   var dragDepth = 0;
   function dropTargetCard(e) {
     var c = e.target && e.target.closest ? e.target.closest('.im-card[data-path]') : null;
-    return c && S.files[c.getAttribute('data-path')] ? c : null;
+    return c && (S.files[c.getAttribute('data-path')] || c.hasAttribute('data-slot')) ? c : null;
   }
   function endDrag() {
     dragDepth = 0;
@@ -1476,7 +1638,9 @@
       document.querySelectorAll('.im-card.is-target').forEach(function (x) { if (x !== c) x.classList.remove('is-target'); });
       if (c) c.classList.add('is-target');
       var target = S.folder === SUGG ? folders()[0] : S.folder;
-      $('imDropTitle').textContent = c
+      $('imDropTitle').textContent = c && c.hasAttribute('data-slot')
+        ? (canEdit() ? 'Drop to fill slot ' : 'Drop to suggest for slot ') + c.getAttribute('data-slot')
+        : c
         ? (canEdit() ? 'Drop to replace ' : 'Drop to suggest a replacement for ') + c.getAttribute('data-path')
         : (canEdit() ? 'Drop to add to ' : 'Drop to suggest for ') + label(target);
       $('imDropSub').textContent = 'You crop and confirm first · saved as PNG, 512px or smaller' + (canEdit() ? '' : ' · a developer approves it');
@@ -1487,7 +1651,8 @@
       var c = dropTargetCard(e);
       endDrag();
       if (!dropReady(e)) return;
-      if (c) addFiles(e.dataTransfer.files, { replace: c.getAttribute('data-path'), folder: folderOf(c.getAttribute('data-path')) });
+      if (c && c.hasAttribute('data-slot')) addFiles(e.dataTransfer.files, { slot: c.getAttribute('data-path'), folder: HOSTING });
+      else if (c) addFiles(e.dataTransfer.files, { replace: c.getAttribute('data-path'), folder: folderOf(c.getAttribute('data-path')) });
       else addFiles(e.dataTransfer.files, {});
     });
     document.addEventListener('paste', function (e) {
@@ -1507,7 +1672,7 @@
     SD.on('imUpload', 'click', function () { pickFile(null); });
     SD.on('imFile', 'change', function () {
       var files = $('imFile').files;
-      if (replaceTarget) addFiles(files, { replace: replaceTarget, folder: folderOf(replaceTarget) });
+      if (replaceTarget) addFiles(files, S.files[replaceTarget] ? { replace: replaceTarget, folder: folderOf(replaceTarget) } : { slot: replaceTarget, folder: folderOf(replaceTarget) });
       else addFiles(files, {});
       replaceTarget = null;
     });
