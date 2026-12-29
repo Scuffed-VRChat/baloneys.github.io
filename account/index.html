@@ -1,0 +1,115 @@
+<!doctype html>
+<!-- account/: where the account emails' links land (sent by the scuffed-perms Worker, scuffed_perms/worker/src/accounts.js).
+       #reset=<token>   choose a new password (link in "Reset your balcade password", works once, 30 minutes)
+       #verify=<token>  confirm a recovery email ("Confirm your balcade recovery email", 24 hours)
+     The token sits after # so it never reaches a server log, and is cleared from the address bar once read.
+     Signing in, setting up a username and changing a password happen in the site's account panel (games-social.js). -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Account | balcade</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@700;800&display=swap" />
+    <style>
+      *, *::before, *::after { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; }
+      body { display: grid; place-items: center; min-height: 100vh; padding: 24px 16px; color: #f1eafb; font: 16px/1.5 Inter, system-ui, sans-serif;
+        background: radial-gradient(110% 70% at 50% -10%, rgba(157, 0, 255, .35), transparent 65%), #0d0617; }
+      main { width: min(420px, 100%); padding: 26px 22px 22px; border-radius: 22px; background: rgba(26, 13, 46, .92); border: 1px solid #3b1f63; box-shadow: 0 30px 70px -20px rgba(0, 0, 0, .9); }
+      .kicker { color: #c77dff; font: 800 .7rem/1 "JetBrains Mono", monospace; letter-spacing: .16em; text-transform: uppercase; }
+      h1 { margin: 10px 0 6px; font: 800 1.5rem/1.2 "JetBrains Mono", monospace; }
+      p { margin: 8px 0; color: #d9cdea; }
+      form { display: grid; gap: 12px; margin-top: 16px; }
+      label { display: grid; gap: 5px; font-size: .88rem; font-weight: 600; }
+      input { width: 100%; padding: 11px 12px; color: inherit; background: rgba(5, 7, 16, .6); border: 1px solid rgba(255, 255, 255, .14); border-radius: 12px; font: inherit; }
+      input:focus { outline: none; border-color: #9d00ff; box-shadow: 0 0 0 3px rgba(157, 0, 255, .25); }
+      small { font-weight: 400; opacity: .7; }
+      button, .btn { display: inline-block; padding: 12px 18px; border: 0; border-radius: 12px; background: linear-gradient(180deg, #b23bff, #8a00e6); color: #fff; font: 700 .95rem Inter, sans-serif; text-decoration: none; text-align: center; cursor: pointer; }
+      button:disabled { opacity: .6; cursor: default; }
+      .msg { min-height: 1.2em; font-size: .9rem; }
+      .bad { color: #ff8ba0; }
+      .good { color: #7cf0a8; }
+      .hidden { display: none !important; }
+      .foot { margin-top: 18px; font-size: .8rem; opacity: .6; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="kicker" id="kicker">Account</div>
+      <h1 id="title">Account</h1>
+      <p id="lead">Checking your link…</p>
+
+      <form id="resetForm" class="hidden" autocomplete="on">
+        <label>New password <small>At least 8 characters.</small><input id="pw" type="password" autocomplete="new-password" required minlength="8" maxlength="72" /></label>
+        <label>New password again<input id="pw2" type="password" autocomplete="new-password" required minlength="8" maxlength="72" /></label>
+        <p class="msg" id="formMsg"></p>
+        <button id="go" type="submit">Save new password</button>
+      </form>
+
+      <p class="hidden" id="home"><a class="btn" href="/">Go to balcade</a></p>
+      <p class="foot">balcade · kanaris-beans.com</p>
+    </main>
+    <script src="/games-config.js?v=20261229-acct"></script>
+    <script>
+      (function () {
+        'use strict';
+        var URL_ = (window.GAMES_SUPABASE || {}).accountsUrl || '';
+        var $ = function (id) { return document.getElementById(id); };
+        var m = /^#(reset|verify)=([A-Za-z0-9_-]+)$/.exec(location.hash || '');
+        var kind = m && m[1], token = m && m[2];
+        if (m) history.replaceState(null, '', location.pathname);   // don't leave the token in the address bar
+
+        function show(kicker, title, lead, cls) {
+          $('kicker').textContent = kicker; $('title').textContent = title;
+          $('lead').textContent = lead; $('lead').className = cls || '';
+        }
+        function post(path, body) {
+          return fetch(URL_ + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+            .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || 'Something went wrong (' + r.status + ').'); return d; }); });
+        }
+
+        if (!URL_) { show('Account', 'Not available', 'Accounts aren\'t switched on for this copy of the site.', 'bad'); return; }
+        if (!kind) {
+          show('Account', 'Nothing to do here', 'This page opens from the links in balcade account emails. To sign in, set up a username or change your password, open your profile on any game page.');
+          $('home').classList.remove('hidden');
+          return;
+        }
+
+        if (kind === 'verify') {
+          show('Recovery email', 'Confirming…', 'One moment.');
+          post('/account/verify', { token: token }).then(function (d) {
+            show('Recovery email', 'Email confirmed', 'Thanks' + (d.username ? ', ' + d.username : '') + '. If you ever forget your password, you can reset it with this email.', 'good');
+            $('home').classList.remove('hidden');
+          }, function (e) {
+            show('Recovery email', 'Couldn\'t confirm', e.message + ' You can send a new link from Profile → Username & password.', 'bad');
+            $('home').classList.remove('hidden');
+          });
+          return;
+        }
+
+        show('Password reset', 'Choose a new password', 'This link works once. After saving, sign in with your username and the new password. Devices still signed in to your account will need to sign in again.');
+        $('resetForm').classList.remove('hidden');
+        $('pw').focus();
+        $('resetForm').addEventListener('submit', function (e) {
+          e.preventDefault();
+          var msg = $('formMsg');
+          msg.className = 'msg'; msg.textContent = '';
+          if ($('pw').value !== $('pw2').value) { msg.className = 'msg bad'; msg.textContent = 'The passwords don\'t match.'; return; }
+          $('go').disabled = true;
+          post('/account/reset', { token: token, password: $('pw').value }).then(function (d) {
+            $('resetForm').classList.add('hidden');
+            show('Password reset', 'Password changed', 'Sign in as ' + (d.username || 'your username') + ' with your new password: open your profile on any game page and choose Username & password, or Sign in when the site asks.', 'good');
+            $('home').classList.remove('hidden');
+          }, function (err) {
+            $('go').disabled = false;
+            msg.className = 'msg bad'; msg.textContent = err.message;
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

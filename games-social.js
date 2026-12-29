@@ -244,7 +244,7 @@
   function check(res) { if (res.error) throw res.error; return res.data; }
 
   function SupabaseBackend() {
-    var sb = null, uid = null;
+    var sb = null, uid = null, freshGuest = false;
     var api = {
       init: function () {
         return loadScript(SUPABASE_JS).then(function () {
@@ -252,6 +252,7 @@
           return sb.auth.getSession();
         }).then(function (r) {
           if (r.data && r.data.session) return r.data.session;
+          freshGuest = true;   // no session on this device: a new anonymous guest (see Account.boot)
           return sb.auth.signInAnonymously().then(function (res) { return check(res).session; });
         }).then(function (session) {
           uid = session.user.id;
@@ -260,6 +261,7 @@
         });
       },
       uid: function () { return uid; },
+      freshGuest: function () { return freshGuest; },
       linkCreate: function (data, label) { return sb.rpc('link_code_create', { data: data || {}, dev_label: label || null }).then(check); },
       linkRedeem: function (code, label, merge) { return sb.rpc('link_code_redeem', { link: code, dev_label: label || 'Device', merge: merge !== false }).then(check); },
       ownAccount: function () { return sb.rpc('my_own_account').then(check); },
@@ -500,11 +502,16 @@
   function start() {
     if (!B) return;
     B.init().then(function () {
-      return B.getProfile(B.uid());
-    }).then(function (row) {
+      var fresh = !!(B.freshGuest && B.freshGuest());
+      Account.boot(fresh);
+      return B.getProfile(B.uid()).then(function (row) { return { row: row, fresh: fresh }; });
+    }).then(function (r) {
+      var row = r.row;
       if (row) return row;
       // Chat invites a new visitor to create the shared profile in its own window.
       if (GAME === 'chat') return null;
+      // signed out on a device that has signed in before: it gets the sign-in prompt, not a new profile
+      if (r.fresh && Account.remembered()) return null;
       var local = G.Profile.get();
       return B.createProfile({ id: B.uid(), name: local.name, avatar: local.avatar, equipped: { banner: 'dusk' } });
     }).then(function (row) {
@@ -782,7 +789,7 @@
      ================================================================= */
 
   function Modal(id, title, wide) {
-    var root = null, body = null, head = null, onClose = null;
+    var root = null, body = null, head = null, onClose = null, locked = false;
     function build() {
       root = el('div', 'ach-modal soc-modal hidden');
       root.id = id;
@@ -807,13 +814,15 @@
       return body;
     }
     function close() {
-      if (!root) return;
+      if (!root || locked) return;
       root.classList.add('hidden');
       if (!document.querySelector('.ach-modal:not(.hidden)')) document.documentElement.classList.remove('ach-open');
       if (onClose) onClose();
     }
     function isOpen() { return !!root && !root.classList.contains('hidden'); }
-    return { open: open, close: close, isOpen: isOpen, body: function () { return body; }, head: function () { return head; },
+    // lock(true): no close button, Escape and the backdrop do nothing (a step that must be finished)
+    function lock(on) { locked = !!on; if (!root) build(); root.classList.toggle('locked', locked); }
+    return { open: open, close: close, isOpen: isOpen, lock: lock, body: function () { return body; }, head: function () { return head; },
       title: function (t) { if (!root) build(); root.querySelector('h2').textContent = t; } };
   }
 
@@ -946,6 +955,7 @@
         actions.appendChild(btn('Copy profile link', null, function () { G.copyText(profileLink(p.id)); }));
         actions.appendChild(btn('Points shop · ' + fmt(S.me.points), null, function () { modal.close(); Shop.open(); }));
         actions.appendChild(btn('Link a device', null, function () { modal.close(); Link.open(); }));
+        if (Account.available()) actions.appendChild(btn('Username & password', null, function () { modal.close(); Account.status().then(function () { Account.open(); }, function () { Account.open(); }); }));
       } else {
         var st = friendState(p.id);
         if (st === 'accepted') {
@@ -2350,6 +2360,278 @@
   })();
 
   /* =================================================================
+     Accounts: username, password and recovery email
+     Every account starts anonymous, kept by one browser. Setting a username and password (the scuffed-perms Worker,
+     scuffed_perms/worker/src/accounts.js) turns it into a permanent account in place: same id, so nothing is lost,
+     and from then on it can be signed in to from any device. Anyone with a profile but no login is asked to set one
+     up on their next visit, and can't dismiss it; they can sign in to another account instead.
+     Supabase signs in by email, so a username maps to an internal address (public.login_address). Setting or
+     changing a password signs the account out everywhere (Supabase does this), so this device signs straight back
+     in with the new password, and other devices show "Sign in again" instead of quietly starting a new account
+     (this device remembers the username it last used: REMEMBER).
+     ================================================================= */
+
+  var Account = (function () {
+    var REMEMBER = 'balcade.account.username';
+    var URL_ = CFG.accountsUrl || '';
+    var modal = Modal('socAccount', 'Your account');
+    var state = null, booted = false, busy = false, pollTimer = null, mode = null;
+
+    function available() { return !!(URL_ && B && B.client && !MOCK); }
+    function remembered() { try { return localStorage.getItem(REMEMBER) || ''; } catch (e) { return ''; } }
+    function remember(name) { try { if (name) localStorage.setItem(REMEMBER, name); else localStorage.removeItem(REMEMBER); } catch (e) { /* private mode */ } }
+    function sb() { return B.client(); }
+
+    function status() {
+      return sb().rpc('my_login').then(check).then(function (d) { state = d; if (d && d.login) remember(d.username); return d; });
+    }
+    function workerPost(path, body) {
+      return sb().auth.getSession().then(function (r) {
+        var s = r.data && r.data.session, hd = { 'Content-Type': 'application/json' };
+        if (s) hd.Authorization = 'Bearer ' + s.access_token;
+        return fetch(URL_ + path, { method: 'POST', headers: hd, body: JSON.stringify(body || {}) });
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (d) {
+          if (!res.ok) { var e = new Error(d.error || ('Something went wrong (' + res.status + ')')); e.status = res.status; throw e; }
+          return d;
+        });
+      });
+    }
+    // Sign in by username: look up the account's sign-in address, then a normal Supabase password sign-in.
+    function passwordSignIn(name, password) {
+      return sb().rpc('login_address', { name: String(name || '').trim() }).then(check).then(function (addr) {
+        if (!addr) throw new Error('No account has that username.');
+        return sb().auth.signInWithPassword({ email: addr, password: password });
+      }).then(function (r) {
+        if (r.error) throw new Error(/invalid/i.test(r.error.message || '') ? 'Wrong username or password.' : /rate|many/i.test(r.error.message || '') ? 'Too many tries. Wait a minute and try again.' : r.error.message);
+        remember(String(name).trim());
+        return r.data;
+      });
+    }
+
+    /* ---------- the modal ---------- */
+
+    function field(form, label, type, auto, hint) {
+      var wrap = el('label', 'soc-acct-field');
+      wrap.appendChild(el('span', null, label));
+      var i = el('input', 'text-input soc-acct-input');
+      i.type = type; i.autocomplete = auto; i.spellcheck = false; i.autocapitalize = 'off';
+      wrap.appendChild(i);
+      if (hint) wrap.appendChild(el('small', 'soc-acct-hint', hint));
+      form.appendChild(wrap);
+      return i;
+    }
+    function statusLine(form) { var s = el('p', 'soc-acct-status'); form.appendChild(s); return s; }
+    function say(line, text, bad) { line.textContent = text || ''; line.classList.toggle('bad', !!bad); line.classList.toggle('good', !!text && !bad); }
+    function submitRow(form, label) { var go = btn(label, 'btn-primary'); go.type = 'submit'; var row = el('div', 'soc-actions'); row.appendChild(go); form.appendChild(row); return { go: go, row: row }; }
+    function linkBtn(text, fn) { var b = el('button', 'soc-acct-link', text); b.type = 'button'; b.addEventListener('click', fn); return b; }
+    function work(go, line, p, done) {
+      go.disabled = true; say(line, '');
+      return p.then(function (v) { go.disabled = false; done(v); }, function (e) { go.disabled = false; say(line, (e && e.message) || 'Something went wrong.', true); });
+    }
+
+    function open(view, opts) {
+      if (!available()) { G.banner('Accounts aren\'t available here'); return; }
+      opts = opts || {};
+      mode = view || (state && state.login ? 'manage' : state && state.profile ? 'create' : 'signin');
+      var locked = !!opts.required;
+      modal.lock(locked);
+      modal.title(mode === 'manage' ? 'Your account' : mode === 'forgot' ? 'Forgot your password?' : mode === 'signin' ? 'Sign in' : locked ? 'Secure your account' : 'Username and password');
+      var body = modal.open();
+      body.textContent = '';
+      if (mode === 'create') renderCreate(body, opts);
+      else if (mode === 'signin') renderSignIn(body, opts);
+      else if (mode === 'forgot') renderForgot(body, opts);
+      else renderManage(body);
+    }
+    function close() { modal.lock(false); modal.close(); }
+
+    function renderCreate(body, opts) {
+      var who = S.me ? S.me.name : 'your profile';
+      if (opts.required) body.appendChild(el('p', 'type-note soc-acct-lead', 'Choose a username and password for ' + who + ' so you can sign in on any device and never lose your progress. Your profile, friends, XP and achievements all stay.'));
+      else body.appendChild(el('p', 'type-note soc-acct-lead', 'Sign in on any device with a username and password.'));
+      var form = el('form', 'soc-link-card soc-acct-form');
+      var name = field(form, 'Username', 'text', 'username', '3 to 20 letters, numbers or _. This is what you sign in with; your display name doesn\'t change.');
+      var avail = el('small', 'soc-acct-avail'); name.parentNode.appendChild(avail);
+      var pw = field(form, 'Password', 'password', 'new-password', 'At least 8 characters.');
+      var pw2 = field(form, 'Password again', 'password', 'new-password');
+      var mail = field(form, 'Recovery email (optional, recommended)', 'email', 'email', 'Only used to reset your password if you forget it. Never shown to anyone.');
+      var line = statusLine(form);
+      var go = submitRow(form, 'Save').go;
+      var t = null;
+      name.addEventListener('input', function () {
+        clearTimeout(t); avail.textContent = ''; avail.className = 'soc-acct-avail';
+        var v = name.value.trim();
+        if (!v) return;
+        if (!/^[A-Za-z0-9_]{3,20}$/.test(v)) { avail.textContent = '3 to 20 letters, numbers or _'; avail.classList.add('bad'); return; }
+        t = setTimeout(function () {
+          sb().rpc('username_available', { name: v }).then(check).then(function (ok) {
+            if (name.value.trim() !== v) return;
+            avail.textContent = ok ? '✓ available' : 'taken'; avail.classList.add(ok ? 'good' : 'bad');
+          }).catch(function () {});
+        }, 350);
+      });
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (pw.value !== pw2.value) { say(line, 'The passwords don\'t match.', true); return; }
+        var u = name.value.trim(), p = pw.value, m = mail.value.trim();
+        busy = true;
+        work(go, line, workerPost('/account/register', { username: u, password: p, email: m || null }).then(function (res) {
+          // setting the password ended this account's sessions: sign straight back in with it
+          return passwordSignIn(u, p).then(function () { return res; });
+        }).then(function (res) { busy = false; return res; }, function (err) { busy = false; throw err; }), function (res) {
+          close();
+          G.banner(res.email ? (res.emailNote === 'sent' ? 'Account saved. Check your email to confirm it.' : 'Account saved. (The confirmation email didn\'t send: ' + res.emailNote + ')') : 'Account saved');
+          status().then(stopPolling, function () {});
+        });
+      });
+      body.appendChild(form);
+      var alt = el('p', 'type-note soc-acct-alt');
+      alt.appendChild(document.createTextNode('Already have an account? '));
+      alt.appendChild(linkBtn('Sign in to it instead', function () { open('signin', { required: opts.required, back: 'create' }); }));
+      body.appendChild(alt);
+      setTimeout(function () { name.focus(); }, 50);
+    }
+
+    function renderSignIn(body, opts) {
+      if (opts.lost) body.appendChild(el('p', 'type-note soc-acct-lead', 'You were signed out on this device (the password was changed somewhere, or you signed out). Sign in again to carry on.'));
+      if (state && state.profile && !state.login && !state.device_linked && S.me) {
+        body.appendChild(el('p', 'type-note soc-acct-warn', 'This device\'s own profile, ' + S.me.name + ', has no password yet. Signing in to another account leaves it behind on this device.'));
+      }
+      var form = el('form', 'soc-link-card soc-acct-form');
+      var name = field(form, 'Username', 'text', 'username');
+      name.value = opts.username || remembered();
+      var pw = field(form, 'Password', 'password', 'current-password');
+      var line = statusLine(form);
+      var go = submitRow(form, 'Sign in').go;
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        busy = true;
+        work(go, line, passwordSignIn(name.value, pw.value).then(function (v) { return v; }, function (err) { busy = false; throw err; }), function () {
+          say(line, 'Signed in. Loading your account…');
+          setTimeout(function () { location.reload(); }, 500);
+        });
+      });
+      body.appendChild(form);
+      var alt = el('p', 'type-note soc-acct-alt');
+      alt.appendChild(linkBtn('Forgot password?', function () { open('forgot', { required: opts.required, back: 'signin', username: name.value }); }));
+      if (opts.back === 'create') { alt.appendChild(document.createTextNode(' · ')); alt.appendChild(linkBtn('Back: set up this account instead', function () { open('create', { required: opts.required }); })); }
+      if (opts.lost) {
+        alt.appendChild(document.createTextNode(' · '));
+        alt.appendChild(linkBtn('Start a new account instead', function () { remember(''); location.reload(); }));
+      }
+      body.appendChild(alt);
+      setTimeout(function () { (name.value ? pw : name).focus(); }, 50);
+    }
+
+    function renderForgot(body, opts) {
+      body.appendChild(el('p', 'type-note soc-acct-lead', 'Enter your username or recovery email. If the account has a confirmed recovery email, we\'ll send it a link to choose a new password.'));
+      var form = el('form', 'soc-link-card soc-acct-form');
+      var name = field(form, 'Username or email', 'text', 'username');
+      name.value = opts.username || remembered();
+      var line = statusLine(form);
+      var go = submitRow(form, 'Send reset link').go;
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!name.value.trim()) { say(line, 'Enter your username or email.', true); return; }
+        work(go, line, workerPost('/account/forgot', { name: name.value.trim() }), function () {
+          say(line, 'If that account has a confirmed recovery email, a reset link is on its way. It works once, for 30 minutes. Check your spam folder too.');
+        }).catch(function () {});
+      });
+      body.appendChild(form);
+      body.appendChild(el('p', 'type-note', 'No recovery email on the account? If you\'re still signed in on another device, you can change the password there (Profile → Username & password).'));
+      var alt = el('p', 'type-note soc-acct-alt');
+      alt.appendChild(linkBtn('Back to sign in', function () { open('signin', { required: opts.required, username: name.value }); }));
+      body.appendChild(alt);
+    }
+
+    function renderManage(body) {
+      var st = state || {};
+      body.appendChild(el('p', 'type-note soc-acct-lead', 'Signed in as ' + st.username + '. Use this username and your password to sign in on any device.'));
+
+      var pwForm = el('form', 'soc-link-card soc-acct-form');
+      pwForm.appendChild(el('h3', null, 'Change password'));
+      var cur = field(pwForm, 'Current password', 'password', 'current-password');
+      var np = field(pwForm, 'New password', 'password', 'new-password', 'At least 8 characters. Other devices signed in with your password will need to sign in again.');
+      var np2 = field(pwForm, 'New password again', 'password', 'new-password');
+      var pwLine = statusLine(pwForm);
+      var pwGo = submitRow(pwForm, 'Change password').go;
+      pwForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (np.value !== np2.value) { say(pwLine, 'The new passwords don\'t match.', true); return; }
+        var p = np.value;
+        busy = true;
+        work(pwGo, pwLine, workerPost('/account/password', { current: cur.value, password: p }).then(function () { return passwordSignIn(st.username, p); })
+          .then(function (v) { busy = false; return v; }, function (err) { busy = false; throw err; }), function () {
+          cur.value = np.value = np2.value = '';
+          say(pwLine, 'Password changed.');
+        });
+      });
+      body.appendChild(pwForm);
+
+      var mForm = el('form', 'soc-link-card soc-acct-form');
+      mForm.appendChild(el('h3', null, 'Recovery email'));
+      mForm.appendChild(el('p', 'type-note', st.email ? 'Now: ' + st.email + (st.email_verified ? ' (confirmed)' : ' (not confirmed yet: open the link we emailed, or save it again to resend)') : 'None yet. Without one, a forgotten password can\'t be reset.'));
+      var mail = field(mForm, st.email ? 'New email' : 'Email', 'email', 'email');
+      var mLine = statusLine(mForm);
+      var mRow = submitRow(mForm, st.email ? 'Save and send confirmation' : 'Add and send confirmation');
+      if (st.email) mRow.row.appendChild(btn('Remove email', null, function () {
+        if (!confirm('Remove your recovery email? Without one, a forgotten password can\'t be reset.')) return;
+        work(mRow.go, mLine, workerPost('/account/email', { email: '' }), function () { status().then(function () { open('manage'); }); });
+      }));
+      mForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!mail.value.trim()) { say(mLine, 'Enter an email address.', true); return; }
+        work(mRow.go, mLine, workerPost('/account/email', { email: mail.value.trim() }), function () {
+          say(mLine, 'Saved. Check that inbox for the confirmation link (and the spam folder).');
+          status().catch(function () {});
+        });
+      });
+      body.appendChild(mForm);
+
+      var out = el('section', 'soc-link-card');
+      out.appendChild(el('h3', null, 'Sign out of this device'));
+      out.appendChild(el('p', 'type-note', st.device_linked ? 'This device was linked with a QR code. After signing out you can sign back in with ' + st.username + ' and your password.' : 'Sign back in any time with ' + st.username + ' and your password.'));
+      var outRow = el('div', 'soc-actions');
+      outRow.appendChild(btn('Sign out', null, function () {
+        if (!confirm('Sign out of ' + st.username + ' on this device?')) return;
+        busy = true;
+        sb().auth.signOut().finally(function () { location.reload(); });
+      }));
+      out.appendChild(outRow);
+      body.appendChild(out);
+    }
+
+    /* ---------- when to ask ---------- */
+
+    function stopPolling() { clearInterval(pollTimer); pollTimer = null; }
+    // Anyone with a profile but no login must set one up. Some pages make the profile themselves after this file
+    // loads (chat, scuffed_dev, the app), so keep checking until the account has a login.
+    function recheck() {
+      if (!available() || document.hidden || busy) return;
+      status().then(function (d) {
+        if (!d || d.login) { stopPolling(); if (modal.isOpen() && mode === 'create') close(); return; }
+        if (d.profile && !modal.isOpen()) open('create', { required: true });
+      }).catch(function (e) { console.warn('[social] account check', e); });
+    }
+    function boot(freshGuest) {
+      if (!available() || booted) return;
+      booted = true;
+      sb().auth.onAuthStateChange(function (ev) {
+        // the session ended somewhere else (password changed / reset): ask to sign in instead of starting over
+        if (ev === 'SIGNED_OUT' && !busy) { stopPolling(); open('signin', { lost: true, required: true }); }
+      });
+      if (freshGuest && remembered()) { open('signin', { lost: true, required: true }); return; }
+      recheck();
+      pollTimer = setInterval(recheck, 20000);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden && pollTimer) recheck(); });
+    }
+
+    return { boot: boot, open: open, close: close, available: available, remembered: remembered,
+      status: function () { return available() ? status() : Promise.resolve(null); }, state: function () { return state; } };
+  })();
+
+  /* =================================================================
      Points shop
      ================================================================= */
 
@@ -2455,7 +2737,8 @@
     [['Find a game', function () { Finder.open(); }, 'Public lobbies'],
       ['Leaderboard', function () { Leaderboard.open(); }, 'Public high scores'],
       ['Profile', function () { ProfileView.open(); }, 'Banner, badges, level'],
-      ['Points shop', function () { Shop.open(); }, 'Name styles and more']].forEach(function (x) {
+      ['Points shop', function () { Shop.open(); }, 'Name styles and more'],
+      ['Account', function () { Account.status().then(function () { Account.open(); }, function () { Account.open(); }); }, 'Username & password']].forEach(function (x) {
       var b = el('button', 'soc-menu-card');
       b.type = 'button';
       b.appendChild(el('strong', null, x[0]));
@@ -2667,6 +2950,14 @@
       list: function () { return B.devices(); },
       unlink: function (dev) { return B.unlinkDevice(dev); }
     },
-    isFriend: function (id) { return friendState(id) === 'accepted'; }
+    isFriend: function (id) { return friendState(id) === 'accepted'; },
+    // Username / password accounts (the scuffed_dev app's gate and Settings use these)
+    account: {
+      available: function () { return Account.available(); },
+      status: function () { return Account.status(); },
+      state: function () { return Account.state(); },
+      open: function (view, opts) { Account.open(view, opts); },
+      signIn: function () { Account.open('signin'); }
+    }
   };
 })();

@@ -284,3 +284,26 @@ html[data-game="chat"] .soc-status-edit input.text-input { width: auto; flex: 1;
 .soc-link-code { width: 100%; max-width: 220px; font: 700 1.15rem ui-monospace, Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 10px; }
 .soc-link-merge { display: flex; gap: 8px; align-items: center; font-size: .88rem; margin-bottom: 4px; cursor: pointer; }
 .soc-link-merge.hidden { display: none; }
+
+/* Accounts: username, password and recovery email (games-social.js Account) */
+.soc-modal.locked .ach-close { display: none; }
+.soc-acct-lead { margin: 0 0 12px; }
+.soc-acct-warn { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 170, 60, .1); border: 1px solid rgba(255, 170, 60, .3); }
+.soc-acct-form { display: grid; gap: 10px; }
+.soc-acct-form h3 { margin: 0; }
+.soc-acct-field { display: grid; gap: 4px; font-size: .86rem; }
+.soc-acct-field > span { font-weight: 600; }
+.soc-acct-input { width: 100%; box-sizing: border-box; padding: 9px 12px; color: inherit; background: rgba(5, 7, 16, .6); border: 1px solid rgba(255, 255, 255, .14); border-radius: 10px; font: inherit; font-size: .95rem; }
+.soc-acct-input:focus { outline: none; border-color: #9d00ff; box-shadow: 0 0 0 3px rgba(157, 0, 255, .25); }
+.soc-acct-hint, .soc-acct-avail { font-size: .76rem; opacity: .7; }
+.soc-acct-avail.good { color: #7cf0a8; opacity: 1; }
+.soc-acct-avail.bad { color: #ff8ba0; opacity: 1; }
+.soc-acct-status { margin: 0; min-height: 1em; font-size: .86rem; }
+.soc-acct-status.bad { color: #ff8ba0; }
+.soc-acct-status.good { color: #7cf0a8; }
+.soc-acct-form .soc-actions { margin-top: 2px; }
+.soc-acct-alt { margin: 4px 0 0; }
+.soc-acct-link { padding: 0; border: 0; background: none; color: #c77dff; font: inherit; text-decoration: underline; cursor: pointer; }
+
+.soc-acct-field .soc-acct-input { width: 100%; max-width: none; }
+#socAccount .soc-body, #socAccount .type-note, #socAccount .soc-acct-input { text-align: left; }

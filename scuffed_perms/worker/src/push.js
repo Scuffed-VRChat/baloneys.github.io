@@ -121,7 +121,7 @@ export function sbKeyHeaders(key) {
   const k = String(key || "");
   return k.startsWith("eyJ") ? { apikey: k, Authorization: `Bearer ${k}` } : { apikey: k };
 }
-async function sb(env, path, init = {}) {
+export async function sb(env, path, init = {}) {
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, {
     ...init,
     headers: {

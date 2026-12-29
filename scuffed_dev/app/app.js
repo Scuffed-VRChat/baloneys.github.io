@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.3.0';
+  var VERSION = '1.4.0';
   var WORKER = 'https://scuffed-perms.seanboyle20126.workers.dev';
   var SITE = 'https://kanaris-beans.com';
   var RAW = 'https://raw.githubusercontent.com/Scuffed-VRChat/baloneys.github.io/';
@@ -1569,7 +1569,8 @@
       h('span', { class: 'txt' }, h('b', { text: me.name }), h('small', { text: (LEVELS[me.level] || 'Staff') + (S.token ? ' · master login' : '') })),
       S.token ? h('button', { class: 'btn sm', type: 'button', text: 'Log out', onclick: function () { var t = S.token; S.token = null; try { sessionStorage.removeItem(MOD_TOKEN_KEY); } catch (e) { /* fine */ } S.client.rpc('mod_logout', { token: t }).then(boot, boot); } }) : null),
       prof ? h('button', { class: 'setting link', type: 'button', onclick: function () { showSigninQr(); } }, h('span', { class: 'ico', html: ic('phone') }),
-        h('span', { class: 'txt' }, h('b', { text: 'Sign in on another device' }), h('small', { text: 'Show a one-time sign-in QR for a second device' }))) : null));
+        h('span', { class: 'txt' }, h('b', { text: 'Sign in on another device' }), h('small', { text: 'Show a one-time sign-in QR for a second device' }))) : null,
+      prof && accountsOn() ? accountRow() : null));
 
     // notifications
     scr.appendChild(h('div', { class: 'section', text: 'Notifications' }));
@@ -1735,7 +1736,9 @@
     if (state === 'checking') { box.appendChild(h('h1', { text: 'scuffed_dev' })); box.appendChild(h('div', { class: 'row' }, h('span', { class: 'spinner' }), h('p', { text: 'Signing you in…' }))); return; }
     if (state === 'offline') { box.appendChild(h('h1', { text: 'Can\'t connect' })); box.appendChild(h('p', { text: text || 'Check your connection.' })); box.appendChild(h('button', { class: 'btn primary', type: 'button', text: 'Try again', onclick: boot })); return; }
     var prof = window.GameSocial && window.GameSocial.me && window.GameSocial.me();
-    var scanBtn = h('button', { class: 'btn primary block', type: 'button', html: ic('scan') + 'Scan sign-in QR', onclick: function () { openScanner(); } });
+    var scanBtn = h('button', { class: 'btn' + (accountsOn() ? '' : ' primary') + ' block', type: 'button', html: ic('scan') + 'Scan sign-in QR', onclick: function () { openScanner(); } });
+    // the site's own account sign-in (games-social.js Account): reloads the app signed in
+    var pwBtn = accountsOn() ? h('button', { class: 'btn primary block', type: 'button', html: ic('user') + 'Sign in with username & password', style: 'margin-bottom:10px', onclick: function () { window.GameSocial.account.open('signin'); } }) : null;
     var howTo = h('ol', { class: 'gate-steps' },
       h('li', null, 'On your PC, open ', h('b', { text: 'kanaris-beans.com/scuffed_dev' }), '.'),
       h('li', null, 'Under ', h('b', { text: 'Get the app' }), ', tap ', h('b', { text: 'Show sign-in QR' }), '.'),
@@ -1743,6 +1746,7 @@
     if (state === 'create') {
       box.appendChild(h('h1', { text: 'Sign in' }));
       box.appendChild(h('p', { text: 'scuffed_dev uses your kanaris-beans.com account: the same one as the site\'s chat and games.' }));
+      if (pwBtn) { box.appendChild(pwBtn); box.appendChild(h('p', { class: 'gate-or', text: 'or, from a signed-in PC:' })); }
       box.appendChild(howTo);
       box.appendChild(scanBtn);
       var ed = h('div', { class: 'panel', style: 'padding:14px' });
@@ -1753,7 +1757,8 @@
     } else {
       // denied: signed in, but this account isn't staff (or not yet)
       box.appendChild(h('h1', { text: 'Staff only' }));
-      box.appendChild(h('p', { text: 'scuffed_dev is for Scuffed staff (moderator and up).' + (prof && prof.name ? ' This phone is signed in as ' + prof.name + ', which isn\'t staff.' : '') + ' If your staff account is on your PC, scan its sign-in QR to switch this phone to it.' }));
+      box.appendChild(h('p', { text: 'scuffed_dev is for Scuffed staff (moderator and up).' + (prof && prof.name ? ' This phone is signed in as ' + prof.name + ', which isn\'t staff.' : '') + ' Sign in to your staff account with its username and password, or scan its sign-in QR from your PC.' }));
+      if (pwBtn) { box.appendChild(pwBtn); box.appendChild(h('p', { class: 'gate-or', text: 'or, from a signed-in PC:' })); }
       box.appendChild(howTo);
       box.appendChild(scanBtn);
     }
@@ -1773,6 +1778,20 @@
     }));
     box.appendChild(h('button', { class: 'btn ghost', type: 'button', text: 'Check again', onclick: boot }));
     if (pendingSignin) { var code = pendingSignin; pendingSignin = null; setTimeout(function () { confirmSignin(code); }, 250); }
+  }
+  // Username / password accounts live in games-social.js (shared with the whole site): its Account panel opens over the
+  // app, including the "Secure your account" step everyone with a profile must finish.
+  function accountsOn() { return !!(window.GameSocial && window.GameSocial.account && window.GameSocial.account.available()); }
+  function accountRow() {
+    var sub = h('small', { text: 'Sign in anywhere; change password or recovery email' });
+    var row = h('button', { class: 'setting link', type: 'button', onclick: function () {
+      window.GameSocial.account.status().then(function () { window.GameSocial.account.open(); }, function () { window.GameSocial.account.open(); });
+    } }, h('span', { class: 'ico', html: ic('user') }), h('span', { class: 'txt' }, h('b', { text: 'Username & password' }), sub));
+    window.GameSocial.account.status().then(function (st) {
+      if (st && st.login) sub.textContent = st.username + (st.email ? (st.email_verified ? ' · recovery email set' : ' · recovery email not confirmed') : ' · no recovery email');
+      else if (st) sub.textContent = 'Not set up yet';
+    }, function () {});
+    return row;
   }
   // a tap-to-open section (the body is filled the first time it opens)
   function disclosure(title, fill) {

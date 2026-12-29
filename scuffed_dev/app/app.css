@@ -539,3 +539,24 @@ body {
 .app.gaming .bar-brand { opacity: 1; pointer-events: auto; position: static; }
 .app.gaming .bar-title { opacity: 0; }
 .app.gaming .bar { border-bottom-color: var(--line); }
+
+/* ---------- the site's account panel (games-social.js Account: username, password, recovery email) ----------
+   The app doesn't load the site's modal stylesheet, so its panels are styled here as an app bottom sheet. */
+.gate-or { margin: 14px 0 4px; color: var(--ink3); font-size: 0.8rem; text-align: center; }
+.ach-modal { position: fixed; inset: 0; z-index: 95; display: flex; align-items: flex-end; justify-content: center; }
+.ach-modal.hidden { display: none; }
+.ach-backdrop { position: absolute; inset: 0; background: rgba(4, 1, 3, 0.62); backdrop-filter: blur(2px); animation: scr-fade 0.2s ease both; }
+.ach-modal .ach-panel { position: relative; display: flex; flex-direction: column; width: min(560px, 100%); max-height: calc(100dvh - var(--top) - 16px); padding-bottom: var(--bot); border-radius: var(--r-xl) var(--r-xl) 0 0; border: 1px solid var(--line2); border-bottom: 0; background: rgb(22, 11, 17); box-shadow: 0 -20px 60px -10px rgba(0, 0, 0, 0.8); animation: acct-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes acct-up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.ach-modal .soc-head { display: flex; align-items: center; gap: 12px; padding: 18px 18px 6px; }
+.ach-modal .soc-head h2 { flex: 1; margin: 0; font-family: var(--mono); font-size: 1.15rem; font-weight: 800; }
+.ach-modal .soc-body { overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 18px; }
+.ach-modal .ach-close { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line2); color: var(--ink2); font-size: 1.3rem; }
+.ach-modal .type-note { color: var(--ink2); font-size: 0.86rem; line-height: 1.45; }
+.ach-modal .soc-link-card { border-radius: var(--r-lg); background: var(--panel); border-color: var(--line); }
+.ach-modal .soc-acct-input { min-height: 46px; border-radius: 13px; font-size: 1rem; }
+.ach-modal .soc-acct-input:focus { border-color: var(--acc1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc1) 30%, transparent); }
+.ach-modal .soc-acct-link { color: var(--acc2); }
+.ach-modal .btn { min-height: 42px; }
+.ach-modal .btn-primary { border-color: transparent; background: var(--gloss), var(--fill); color: #fff; box-shadow: var(--lift), var(--bevel); }
+.ach-modal .soc-acct-form .soc-actions .btn-primary { flex: 1; }

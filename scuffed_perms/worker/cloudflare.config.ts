@@ -23,6 +23,10 @@ export default defineConfig({
 
       // Push notifications for the scuffed_dev app (src/push.js). The public key is public by design; the private
       // key (VAPID_PRIVATE_JWK) and SUPABASE_SERVICE_KEY are secrets added with `wrangler secret put`.
+      // Player account emails (src/accounts.js): sender and the site the links point at. RESEND_API_KEY is a
+      // secret (a Resend sending-only key for kanaris-beans.com), added in the dashboard.
+      MAIL_FROM: bindings.text("balcade <noreply@kanaris-beans.com>"),
+      SITE_URL: bindings.text("https://kanaris-beans.com"),
       VAPID_PUBLIC: bindings.text("BIqzE_yNA_ZuqW3KiGYzzw-5AXQC69VA9qq26hX_Y5_IGaB2XDo7o0CIVdohsAA8TSFuaEsAWTLp6gIz_zPOpBI"),
     },
     // once a minute: dev board activity + finished GitHub Pages builds -> notifications

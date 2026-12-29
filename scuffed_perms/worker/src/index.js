@@ -1,4 +1,5 @@
 import { notify, runSchedule, pushReady, livePagesRevision } from "./push.js";
+import { accountRoute, AccountError } from "./accounts.js";
 
 // scuffed-perms Worker: the only thing that can change the Scuffed role lists from the site.
 // It also saves the spawn announcements (/announcements) and the world images (/images, see further down).
@@ -9,6 +10,7 @@ import { notify, runSchedule, pushReady, livePagesRevision } from "./push.js";
 // who that is (public.mod_me, the same check the moderation panel uses) and refuses anyone below ADMIN.
 // Hiding the editor in the page is only convenience: this check is what keeps everyone else out.
 //
+// POST /account/*  player usernames, passwords and recovery email (accounts.js)
 // GET  /lists  -> { head, files: [{ name, sha, text }] }       (admins only)
 // POST /save   <- { head, changes: { "<file>": { sha, names: [..] } } }
 //              -> { commit, files }   one commit: the changed lists + a rebuilt all.txt
@@ -935,6 +937,9 @@ export default {
 
     try {
       if (request.method === "GET" && pathname === "/health") return json({ ok: true }, 200, cors);
+      // player accounts: usernames, passwords, recovery email (accounts.js)
+      const account = accountRoute(request);
+      if (account) return json(await account(request, env), 200, cors);
 
       // push notifications for the scuffed_dev app (push.js)
       if (request.method === "GET" && pathname === "/push/key") {
@@ -1030,7 +1035,7 @@ export default {
       }
       return json({ error: "Not found" }, 404, cors);
     } catch (err) {
-      const status = err instanceof HttpError ? err.status : 500;
+      const status = err instanceof HttpError || err instanceof AccountError ? err.status : 500;
       if (status >= 500) console.error(`${request.method} ${pathname}:`, err);
       return json({ error: err.message || "Something went wrong", code: err.code || undefined }, status, cors);
     }
