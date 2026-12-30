@@ -47,7 +47,7 @@
     <script src="/games-social.js?v=20261229-acct" defer></script>
     <script src="/scuffed_dev/deploy.js?v=20261128-6" defer></script>
     <script src="/scuffed_dev/core.js?v=20261129-web" defer></script>
-    <script src="/scuffed_dev/home.js?v=20261129-web" defer></script>
+    <script src="/scuffed_dev/home.js?v=20261230-key" defer></script>
     <script src="/scuffed_dev/signin-link.js?v=20261128-1" defer></script>
     <script src="/scuffed_dev/get-app.js?v=20261129-web" defer></script>
     <link rel="stylesheet" href="/scuffed_dev/deploy.css?v=20261128-2" />
@@ -178,6 +178,21 @@
             <span class="hub-total" id="hubPhaseTotal"></span>
           </section>
         </div>
+
+        <!-- developers: the key the Unity editor uses to change the world's version number after an upload -->
+        <section class="perms-panel hidden" id="upload-key" aria-labelledby="keyTitle">
+          <h2 id="keyTitle">Unity upload key</h2>
+          <p class="perms-note">If you upload the world, make a key and paste it into Unity once: baloneys &gt; World Version &gt; Version + Announcements Window. After that every upload updates the world’s version number by itself. It’s yours only, so don’t share it.</p>
+          <div class="perms-row hidden" id="keyShown">
+            <input class="perms-input" id="keyValue" readonly spellcheck="false" autocomplete="off" aria-label="Your upload key" />
+            <button class="btn btn-sm btn-primary" id="keyCopy" type="button">Copy</button>
+          </div>
+          <div class="perms-row">
+            <button class="btn btn-sm btn-outline" id="keyMake" type="button" disabled>Make an upload key</button>
+            <button class="btn btn-sm btn-ghost hidden" id="keyRemove" type="button">Remove my key</button>
+          </div>
+          <p class="perms-status" id="keyStatus" role="status"></p>
+        </section>
 
         <details class="perms-panel get-app" id="getAppPanel">
           <summary class="ga-summary">

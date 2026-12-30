@@ -1,6 +1,7 @@
 // scuffed_dev/home.js: the scuffed_dev hub (kanaris-beans.com/scuffed_dev/). Your own stats and the open
 // suggestion count up top, the scuffed_dev pages, your active cards, and how many tasks sit in each phase.
 // Read-only: every change happens on the board. Signing in and the data come from /scuffed_dev/core.js.
+// Developers also make their Unity upload key here (scuffed_perms/worker/src/worldversion.js).
 (function () {
   'use strict';
 
@@ -8,6 +9,7 @@
   var $ = SD.$, el = SD.el, show = SD.show;
   var POLL_MS = 30000;
   var BOARD = '/scuffed_dev/board/';
+  var WORKER = 'https://scuffed-perms.seanboyle20126.workers.dev';
 
   // The pages this hub links to, and the level each one needs (it checks again itself).
   var PAGES = [
@@ -168,6 +170,74 @@
     });
   }
 
+  /* ---------- Unity upload key (developers) ---------- */
+
+  var hasKey = false;
+
+  function keyCall(body) {
+    var c = window.GameSocial && window.GameSocial.client && window.GameSocial.client();
+    var session = c ? c.auth.getSession().then(function (r) { return r.data && r.data.session ? r.data.session.access_token : ''; }, function () { return ''; }) : Promise.resolve('');
+    return session.then(function (at) {
+      var headers = {}, mt = null;
+      try { mt = sessionStorage.getItem('balcade-mod-token'); } catch (e) { /* tab only */ }
+      if (at) headers.Authorization = 'Bearer ' + at;
+      if (mt) headers['X-Mod-Token'] = mt;
+      if (body) headers['Content-Type'] = 'application/json';
+      return fetch(WORKER + '/world-version/key', { method: body ? 'POST' : 'GET', headers: headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok) throw new Error(d.error || 'The staff server answered ' + r.status);
+        return d;
+      });
+    });
+  }
+
+  function paintKey(exists) {
+    hasKey = exists;
+    $('keyMake').disabled = false;
+    $('keyMake').textContent = exists ? 'Make a new key' : 'Make an upload key';
+    show('keyRemove', exists);
+  }
+
+  function loadKey() {
+    show('upload-key', SD.level() >= 4);
+    if (SD.level() < 4) return;
+    if (location.hash === '#upload-key') $('upload-key').scrollIntoView({ block: 'center' });
+    keyCall().then(function (d) {
+      paintKey(!!d.exists);
+      SD.status('keyStatus', d.exists ? 'You have a key, made ' + SD.ago(d.at) + '. It can\'t be shown again. Making a new one stops the old one.' : '');
+    }).catch(function (e) { $('keyMake').disabled = false; SD.status('keyStatus', SD.errText(e), 'bad'); });
+  }
+
+  function makeKey() {
+    if (hasKey && !window.confirm('Make a new key? Unity stops accepting your old one until you paste the new one in.')) return;
+    $('keyMake').disabled = true;
+    SD.status('keyStatus', 'Making your key…');
+    keyCall({}).then(function (d) {
+      paintKey(true);
+      $('keyValue').value = d.key;
+      show('keyShown', true);
+      SD.status('keyStatus', 'Copy it now: it\'s only shown once.', 'good');
+    }).catch(function (e) { $('keyMake').disabled = false; SD.status('keyStatus', SD.errText(e), 'bad'); });
+  }
+
+  function removeKey() {
+    if (!window.confirm('Remove your key? Uploads from your Unity won\'t update the version number any more.')) return;
+    keyCall({ remove: true }).then(function () {
+      paintKey(false);
+      $('keyValue').value = '';
+      show('keyShown', false);
+      SD.status('keyStatus', 'Key removed.', 'good');
+    }).catch(function (e) { SD.status('keyStatus', SD.errText(e), 'bad'); });
+  }
+
+  function copyKey() {
+    var box = $('keyValue');
+    box.select();
+    navigator.clipboard.writeText(box.value).then(function () { SD.status('keyStatus', 'Copied. Paste it into Unity.', 'good'); },
+      function () { SD.status('keyStatus', 'Press Ctrl+C to copy it.'); });
+  }
+
   function boot() {
     // old links to a card on the hub address go to the board
     if (/^#card-\d+$/.test(location.hash)) { location.replace(BOARD + location.hash); return; }
@@ -175,12 +245,16 @@
       onIn: function (me, first) {
         load();
         if (first) {
+          loadKey();
           clearInterval(timer);
           timer = setInterval(function () { if (!document.hidden && SD.me()) load(); }, POLL_MS);
         }
       },
-      onOut: function () { clearInterval(timer); data = null; }
+      onOut: function () { clearInterval(timer); data = null; $('keyValue').value = ''; show('keyShown', false); show('upload-key', false); }
     });
+    SD.on('keyMake', 'click', makeKey);
+    SD.on('keyRemove', 'click', removeKey);
+    SD.on('keyCopy', 'click', copyKey);
     document.addEventListener('visibilitychange', function () { if (!document.hidden && SD.me() && data) load(); });
     show('hubStatus', true);
   }

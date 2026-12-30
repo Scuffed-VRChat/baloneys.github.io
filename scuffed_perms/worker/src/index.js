@@ -1,5 +1,6 @@
 import { notify, runSchedule, pushReady, livePagesRevision } from "./push.js";
 import { accountRoute, AccountError } from "./accounts.js";
+import { keyStatus, keyChange, versionGet, versionSet, VersionError } from "./worldversion.js";
 
 // scuffed-perms Worker: the only thing that can change the Scuffed role lists from the site.
 // It also saves the spawn announcements (/announcements) and the world images (/images, see further down).
@@ -11,6 +12,7 @@ import { accountRoute, AccountError } from "./accounts.js";
 // Hiding the editor in the page is only convenience: this check is what keeps everyone else out.
 //
 // POST /account/*  player usernames, passwords and recovery email (accounts.js)
+// /world-version   the world's version numbers, sent by the Unity editor with a developer's upload key (worldversion.js)
 // GET  /lists  -> { head, files: [{ name, sha, text }] }       (admins only)
 // POST /save   <- { head, changes: { "<file>": { sha, names: [..] } } }
 //              -> { commit, files }   one commit: the changed lists + a rebuilt all.txt
@@ -1061,6 +1063,16 @@ export default {
         return json(await handleRedeploy(request, env, who), 200, cors);
       }
 
+      // world version numbers from the Unity editor (worldversion.js)
+      if (pathname === "/world-version/key" && (request.method === "GET" || request.method === "POST")) {
+        const who = await staffOf(request, env, 4);
+        return json(await (request.method === "GET" ? keyStatus : keyChange)(request, env, who.level), 200, cors);
+      }
+      if (pathname === "/world-version" && (request.method === "GET" || request.method === "POST")) {
+        if (!env.GITHUB_TOKEN) throw new HttpError(503, "The perms server still needs its GitHub token.");
+        return json(await (request.method === "GET" ? versionGet : versionSet)(request, env, new GitHub(env)), 200, cors);
+      }
+
       if (request.method === "GET" && pathname === "/lists") {
         const who = await staffOf(request, env);
         return json({ ...(await handleLists(env)), you: who }, 200, cors);
@@ -1128,7 +1140,7 @@ export default {
       }
       return json({ error: "Not found" }, 404, cors);
     } catch (err) {
-      const status = err instanceof HttpError || err instanceof AccountError ? err.status : 500;
+      const status = err instanceof HttpError || err instanceof AccountError || err instanceof VersionError ? err.status : 500;
       if (status >= 500) console.error(`${request.method} ${pathname}:`, err);
       return json({ error: err.message || "Something went wrong", code: err.code || undefined }, status, cors);
     }
