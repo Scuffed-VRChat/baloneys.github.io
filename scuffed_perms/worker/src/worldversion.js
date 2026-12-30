@@ -122,10 +122,18 @@ export function versionFile(world, v) {
     ...(v.pcAt ? [`pc_uploaded=${v.pcAt}`] : []), ...(v.questAt ? [`quest_uploaded=${v.questAt}`] : [])].join("\n") + "\n";
 }
 
+// A missing or broken file must never read as v0: the numbers would start again from the bottom. (502, so the editor
+// falls back to the website for a build and keeps an uploaded number to send later.)
+function readable(text, world) {
+  const v = parseVersion(text);
+  if (!v || v.pc === null || v.quest === null) throw new VersionError(502, `${world}/version.txt is missing or has no readable pc= and quest= numbers. Set both by hand in the World Version window first.`);
+  return v;
+}
+
 export async function versionGet(request, env, gh) {
   const who = await uploader(request, env);
   const world = worldOf(new URL(request.url).searchParams.get("world"));
-  const v = parseVersion(await gh.file(`${world}/version.txt`, await gh.head())) || {};
+  const v = readable(await gh.file(`${world}/version.txt`, await gh.head()), world);
   return { world, pc: v.pc || 0, quest: v.quest || 0, name: who.name };
 }
 
@@ -141,7 +149,8 @@ export async function versionSet(request, env, gh) {
   const stamp = new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC";
   for (let attempt = 0; ; attempt++) {
     const head = await gh.head();
-    const v = parseVersion(await gh.file(path, head)) || {};
+    const text = await gh.file(path, head);
+    const v = body.by_hand === true && platform === "both" ? parseVersion(text) || {} : readable(text, world);   // setting both by hand repairs it
     const has = Math.max(doPc ? v.pc || 0 : 0, doQuest ? v.quest || 0 : 0);
     if (version < has && body.by_hand !== true) throw new VersionError(409, `The website already has v${has}, so v${version} was not saved.`);
     if (doPc) { v.pc = version; v.pcAt = stamp; }

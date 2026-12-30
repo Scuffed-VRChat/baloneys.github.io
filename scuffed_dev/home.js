@@ -164,6 +164,7 @@
     return SD.list().then(function (d) {
       data = d;
       SD.status('hubStatus', '');
+      syncKey();
       render();
     }).catch(function (e) {
       SD.status('hubStatus', 'Couldn\'t load the board: ' + SD.errText(e), 'bad');
@@ -172,7 +173,23 @@
 
   /* ---------- Unity upload key (developers) ---------- */
 
-  var hasKey = false;
+  var hasKey = null;   // null = not known yet
+  var keyFor = '';     // whose key the panel is about: 'master', 'own', or '' (not a developer)
+
+  // Called on every sign-in and refresh: logging out of the master login, or a changed role, starts the panel again.
+  function syncKey() {
+    var lv = SD.level(), now = lv >= 5 ? 'master' : lv >= 4 ? 'own' : '';
+    if (now === keyFor) return;
+    keyFor = now;
+    hasKey = null;
+    $('keyValue').value = '';
+    show('keyShown', false);
+    show('keyRemove', false);
+    $('keyMake').disabled = true;
+    SD.status('keyStatus', '');
+    show('upload-key', !!now);
+    if (now) loadKey();
+  }
 
   function keyCall(body) {
     var c = window.GameSocial && window.GameSocial.client && window.GameSocial.client();
@@ -200,35 +217,39 @@
   }
 
   function loadKey() {
-    show('upload-key', SD.level() >= 4);
-    if (SD.level() < 4) return;
+    var who = keyFor;
     if (location.hash === '#upload-key') $('upload-key').scrollIntoView({ block: 'center' });
     keyCall().then(function (d) {
+      if (who !== keyFor) return;
       paintKey(!!d.exists);
       SD.status('keyStatus', d.exists ? 'You have a key, made ' + SD.ago(d.at) + '. It can\'t be shown again. Making a new one stops the old one.' : '');
-    }).catch(function (e) { $('keyMake').disabled = false; SD.status('keyStatus', SD.errText(e), 'bad'); });
+    }).catch(function (e) { if (who !== keyFor) return; $('keyMake').disabled = false; SD.status('keyStatus', SD.errText(e), 'bad'); });
   }
 
   function makeKey() {
-    if (hasKey && !window.confirm('Make a new key? Unity stops accepting your old one until you paste the new one in.')) return;
+    var who = keyFor;
+    if (hasKey !== false && !window.confirm('Make a new key? If you already have one, Unity stops accepting it until you paste the new one in.')) return;
     $('keyMake').disabled = true;
     SD.status('keyStatus', 'Making your key…');
     keyCall({}).then(function (d) {
+      if (who !== keyFor) return;
       paintKey(true);
       $('keyValue').value = d.key;
       show('keyShown', true);
       SD.status('keyStatus', 'Copy it now: it\'s only shown once.', 'good');
-    }).catch(function (e) { $('keyMake').disabled = false; SD.status('keyStatus', SD.errText(e), 'bad'); });
+    }).catch(function (e) { if (who !== keyFor) return; $('keyMake').disabled = false; SD.status('keyStatus', SD.errText(e), 'bad'); });
   }
 
   function removeKey() {
+    var who = keyFor;
     if (!window.confirm('Remove your key? Uploads from your Unity won\'t update the version number any more.')) return;
     keyCall({ remove: true }).then(function () {
+      if (who !== keyFor) return;
       paintKey(false);
       $('keyValue').value = '';
       show('keyShown', false);
       SD.status('keyStatus', 'Key removed.', 'good');
-    }).catch(function (e) { SD.status('keyStatus', SD.errText(e), 'bad'); });
+    }).catch(function (e) { if (who === keyFor) SD.status('keyStatus', SD.errText(e), 'bad'); });
   }
 
   function copyKey() {
@@ -243,14 +264,14 @@
     if (/^#card-\d+$/.test(location.hash)) { location.replace(BOARD + location.hash); return; }
     SD.start({
       onIn: function (me, first) {
+        syncKey();
         load();
         if (first) {
-          loadKey();
           clearInterval(timer);
           timer = setInterval(function () { if (!document.hidden && SD.me()) load(); }, POLL_MS);
         }
       },
-      onOut: function () { clearInterval(timer); data = null; $('keyValue').value = ''; show('keyShown', false); show('upload-key', false); }
+      onOut: function () { clearInterval(timer); data = null; syncKey(); }
     });
     SD.on('keyMake', 'click', makeKey);
     SD.on('keyRemove', 'click', removeKey);
